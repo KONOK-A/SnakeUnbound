@@ -14,7 +14,7 @@ public class EnemyAttack : FSMState
         _enemy = transform.GetComponent<EnemyBase>();
         if (_enemy == null)
             throw new Exception("获取Enemy组件失败!");
-        _enemy.rigidBody.velocity = Vector2.zero;
+        _enemy.rigidBody.linearVelocity = Vector2.zero;
         _enemy.weapon.SetCanAttack(true).Init();
     }
 

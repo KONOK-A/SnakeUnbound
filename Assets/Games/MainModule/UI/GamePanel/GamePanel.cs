@@ -10,6 +10,7 @@ public class GamePanel : Panel
    public Text headHpText;
    public Text headSpeedText;
    public Text enemyCountText;
+   [SerializeField] private Text foodPickupText;
    private int _seconds;
    private float _timer;
    private SnakeHead _snakeHead;
@@ -23,6 +24,7 @@ public class GamePanel : Panel
       timeText.text = "00:00";
       segCountText.text = headHpText.text = headSpeedText.text = "—";
       enemyCountText.text = "0";
+      foodPickupText.text = $"食物 · 车头生命 +{Food.HealAmount}";
    }
 
    public GamePanel SetPlayer(SnakeHead snakeHead)

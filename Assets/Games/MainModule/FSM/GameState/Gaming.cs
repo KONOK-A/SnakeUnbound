@@ -11,6 +11,9 @@ using Random = UnityEngine.Random;
 
 public class Gaming : FSMState
 {
+    private const int EquipmentDropPercent = 30;
+    private const int FoodDropPercent = 10;
+
     private Module _module;
     private CinemachineVirtualCamera _cinemachineVirtualCamera;
     private SnakeHead _shakeHead;
@@ -29,7 +32,7 @@ public class Gaming : FSMState
     private struct EnemyInfo
     {
         public Vector2 Pos;
-        public bool IsItem;
+        public EnemyDrop Drop;
         public int Type;
     }
     
@@ -150,8 +153,8 @@ public class Gaming : FSMState
     
     private void GenerateCalculate(int count)
     {
-        int itemEnemy = count / 3;
-        int counter = 0;
+        var equipmentRemaining = (count * EquipmentDropPercent + 50) / 100;
+        var foodRemaining = (count * FoodDropPercent + 50) / 100;
         for (int i = 0; i < count; i++)
         {
             var pos = _shakeHead.MidSegment.position;
@@ -169,15 +172,22 @@ public class Gaming : FSMState
                 posR.y = Random.Range(pos.y - c, pos.y + c);
             }
             int type = Random.Range(1, 5);
-            bool isItem = false;
-            if (counter < itemEnemy)
+            // Draw from the remaining wave slots so drops can appear anywhere in the queue.
+            int roll = Random.Range(0, count - i);
+            var drop = EnemyDrop.None;
+            if (roll < equipmentRemaining)
             {
-                isItem = true;
-                counter += 1;
+                drop = EnemyDrop.Equipment;
+                equipmentRemaining--;
+            }
+            else if (roll < equipmentRemaining + foodRemaining)
+            {
+                drop = EnemyDrop.Food;
+                foodRemaining--;
             }
             _enemyQueue.Enqueue(new EnemyInfo
             {
-                IsItem = isItem,
+                Drop = drop,
                 Pos = posR,
                 Type = type
             });
@@ -226,7 +236,7 @@ public class Gaming : FSMState
         var p = 1 + (IsMax
             ? GameController.HpAddParam * 2 * _shakeHead.Segments.Count
             : GameController.HpAddParam * _shakeHead.Segments.Count);
-        var request = _module.LoadViewAsync<T>(null, p,_shakeHead.transform,info.IsItem,info.Pos);
+        var request = _module.LoadViewAsync<T>(null, p,_shakeHead.transform,info.Drop,info.Pos);
         yield return request;
         GameController.AddEnemyCount();
     }

@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 using XFGameFramework;
@@ -25,8 +24,23 @@ public abstract class SnakeBase : View
     public virtual int Index { get; set; }
     public virtual SegmentType Type { get; protected set; }
     public Vector2 Direction { get; private set; }
-    public Vector2 TargetPosition;
     public SnakeHead HeadSegment { get; set; }
+    internal float FollowDistance { get; set; }
+
+    private const float JoinDuration = .24f;
+    private const float JoinStartScale = .25f;
+    private const float JoinHitboxProgress = .75f;
+    private float _joinProgress = 1f;
+    private float _previousJoinProgress = 1f;
+    private Vector2 _previousDirection;
+    private Vector3 _fullSpriteScale;
+    private Collider2D _bodyCollider;
+
+    private void Awake()
+    {
+        _fullSpriteScale = sprite.localScale;
+        _bodyCollider = GetComponent<Collider2D>();
+    }
 
     public override void OnLoaded(params object[] param)
     {
@@ -34,45 +48,60 @@ public abstract class SnakeBase : View
         Hp = hp;
         IsHurting = false;
         Index = 0;
+        FollowDistance = 0f;
+        _joinProgress = _previousJoinProgress = 1f;
+        sprite.localScale = _fullSpriteScale;
+        _bodyCollider.enabled = true;
+        rigidBody.linearVelocity = Vector2.zero;
+        SetDirection(Vector2.up);
     }
 
     public Vector2 Position2D => transform.position;
 
-    protected virtual void FixedUpdate()
+    internal void BeginJoin(Vector2 position, Vector2 direction)
     {
-        if(Index >=  HeadSegment.Segments.Count) return;
-        var dir = (TargetPosition - Position2D).normalized;
-        SetDirection(dir);
-        if (Vector2.Distance(rigidBody.position, TargetPosition) < 0.01f) 
+        _joinProgress = _previousJoinProgress = 0f;
+        transform.position = new Vector3(position.x, position.y, transform.position.z);
+        rigidBody.position = position;
+        SetDirection(direction);
+        sprite.localScale = _fullSpriteScale * JoinStartScale;
+        _bodyCollider.enabled = false;
+    }
+
+    internal void FollowPath(Vector2 position, Vector2 direction)
+    {
+        _previousJoinProgress = _joinProgress;
+        if (_joinProgress < 1f)
         {
-            rigidBody.velocity = Vector2.zero;
-            return;
+            _joinProgress = Mathf.MoveTowards(_joinProgress, 1f, Time.fixedDeltaTime / JoinDuration);
+            if (_previousJoinProgress < JoinHitboxProgress && _joinProgress >= JoinHitboxProgress)
+            {
+                _bodyCollider.enabled = true;
+            }
         }
+        SetMovementDirection(direction);
+        rigidBody.linearVelocity = (position - rigidBody.position) / Time.fixedDeltaTime;
+    }
 
-        float distance = Vector2.Distance(HeadSegment.Segments[Index].rigidBody.position,
-            HeadSegment.Segments[Index - 1].rigidBody.position);
-        if (distance < SettingConst.Interval)
+    protected void SetMovementDirection(Vector2 direction)
+    {
+        _previousDirection = Direction;
+        Direction = direction;
+    }
+
+    private void LateUpdate()
+    {
+        var blend = Mathf.Clamp01((float)((Time.timeAsDouble - Time.fixedTimeAsDouble) / Time.fixedDeltaTime));
+        sprite.up = Vector2.Lerp(_previousDirection, Direction, blend);
+
+        var joinProgress = Mathf.Lerp(_previousJoinProgress, _joinProgress, blend);
+        var scale = _fullSpriteScale * Mathf.SmoothStep(JoinStartScale, 1f, joinProgress);
+        if (sprite.localScale != scale)
         {
-            Vector3 dirMove = HeadSegment.Segments[Index - 1].Direction;
-            transform.position -= (SettingConst.Interval - distance) * dirMove;
-            rigidBody.velocity = Vector2.zero;
-            return;
+            sprite.localScale = scale;
         }
-        rigidBody.velocity = dir * HeadSegment.Speed;
     }
 
-    protected void MoveDelta(float speed)
-    {
-        rigidBody.velocity = Direction.normalized * speed;
-    }
-
-    public void MovePos(Vector2 nextPos)
-    {
-        TargetPosition = nextPos;
-    }
-    
-    
-    
     public virtual void OnDamage(float damage)
     {
         if(Hp <= 0)return;
@@ -94,23 +123,19 @@ public abstract class SnakeBase : View
                     s.color = Color.red;
                 }
             });
-            TimerManager.DelayInvoke(() =>
-            {
-                IsHurting = false;
-                if(gameObject.IsDestroy()) return;
-                if(gameObject.activeSelf == false) return;
-                IsHurting = false;
-                if(sprites == null) return;
-                sprites.ForEach(s =>
-                {
-                    if (s != null)
-                    {
-                        s.color = Color.white;
-                    }
-                });
-            },0.2f);
+            TimerManager.DelayInvoke(gameObject, ClearHurtFlash, 0.2f, onAbort: ClearHurtFlash);
         }
     }
+
+    private void ClearHurtFlash()
+    {
+        IsHurting = false;
+        foreach (var renderer in sprites)
+        {
+            if (renderer) renderer.color = Color.white;
+        }
+    }
+
     public bool IsHurting { get; set; }
 
     protected abstract void OnDead();
@@ -123,6 +148,7 @@ public abstract class SnakeBase : View
 
     public void SetDirection(Vector2 direction)
     {
+        _previousDirection = direction;
         Direction = direction;
         sprite.up = Direction;
     }

@@ -1,18 +1,21 @@
-using System;
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using XFGameFramework;
+
 /// <summary>
-/// 吃了长普通躯体
+/// 恢复车头生命的拾取物。
 /// </summary>
 public class Food : View
 {
-    private void OnTriggerEnter2D(Collider2D other)
+    public const int HealAmount = 25;
+
+    private void OnTriggerEnter2D(Collider2D other) => TryCollect(other);
+
+    private void OnTriggerStay2D(Collider2D other) => TryCollect(other);
+
+    private void TryCollect(Collider2D other)
     {
-        if (other.TryGetComponent<SnakeHead>(out var player))
+        if (isActiveAndEnabled && other.TryGetComponent<SnakeHead>(out var player) && player.TryHeal(HealAmount))
         {
-            player.Grow(SegmentType.Normal);
             Close();
         }
     }

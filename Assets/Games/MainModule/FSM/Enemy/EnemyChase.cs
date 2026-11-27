@@ -30,13 +30,13 @@ public class EnemyChase : FSMState
     {
         base.OnFixedUpdate();
         _enemy.transform.up = _dir;
-        _enemy.rigidBody.velocity = _dir * _enemy.Speed;
+        _enemy.rigidBody.linearVelocity = _dir * _enemy.Speed;
     }
 
     public override void OnExit()
     {
         base.OnExit();
-        _enemy.rigidBody.velocity = Vector2.zero;
+        _enemy.rigidBody.linearVelocity = Vector2.zero;
         
     } 
 }

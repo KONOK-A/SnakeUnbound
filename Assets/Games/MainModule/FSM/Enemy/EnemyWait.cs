@@ -14,7 +14,7 @@ public class EnemyWait : FSMState
             throw new Exception("获取Enemy组件失败!");
         _timer = 0;
         controller.SetBool("Wait",true);
-        _enemy.rigidBody.velocity = Vector2.zero;
+        _enemy.rigidBody.linearVelocity = Vector2.zero;
         
     }
 

@@ -1,8 +1,6 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-using UnityEngine.Serialization;
 using XFGameFramework;
 
 /// <summary>
@@ -17,22 +15,27 @@ public class SnakeHead : SnakeBase
     [SerializeField] private float maxSpeedMultiplier;
     [SerializeField] private float minSpeedMultiplier;
     [SerializeField] private float multiplierChangeSpeed = 1;
+
+    private const float SteeringRampSeconds = .075f;
+    private const float SteeringReleaseSeconds = .05f;
+    private const float MinimumTurnRadius = SettingConst.Interval * 1.15f;
+    private const float TailHistoryReserve = 4f * SettingConst.Interval;
+    private const float SpacingResponseDistance = .4f * SettingConst.Interval;
+    private const float MaxSpacingAdjustmentFraction = .4f;
+    private const float SpacingTolerance = .001f;
+
+    private readonly SnakePath _path = new();
     private float _angle;
     private float _multiplier = 1;
     private float _inputX;
     private float _inputY;
-    private int _currentFrameCount;
+    private float _steering;
     public List<SnakeBase> Segments { get; private set; }
     private bool _isTouchWall;
-    private float _distance;
-    private Vector2 _lastPos;
-    private Vector2 _lastDir;
     private float _timer;
-    //public List<Vector2> _positionHistory = new();
-    
-    
+
     public List<Transform> SegmentsTrans => Segments.Select(seg => seg.transform).ToList();
-    public Transform MidSegment => SegmentsTrans[Segments.Count / 2];
+    public Transform MidSegment => Segments[Segments.Count / 2].transform;
     
     
     #endregion
@@ -50,11 +53,19 @@ public class SnakeHead : SnakeBase
     public override void OnLoaded(params object[] param)
     {
         base.OnLoaded(param);
+        Type = SegmentType.Head;
+        InputDisable = false;
+        _angle = 0;
         _multiplier = 1;
-        Segments = new List<SnakeBase> { this };
+        _inputX = _inputY = _steering = 0;
+        _isTouchWall = false;
+        _timer = 0;
+        _path.Clear();
+        Segments ??= new List<SnakeBase>();
+        Segments.Clear();
+        Segments.Add(this);
         sprites.Clear();
         sprites.AddRange(GetComponentsInChildren<SpriteRenderer>());
-        //_positionHistory = new List<Vector2>();
         sprites.ForEach(s =>
         {
             if (s != null)
@@ -62,27 +73,6 @@ public class SnakeHead : SnakeBase
                 s.color = Color.white;
             }
         });
-    }
-
-    private void Awake()
-    {
-        Segments = new List<SnakeBase> { this };
-    }
-    protected override void OnEnable()
-    {
-        base.OnEnable();
-        Segments.Clear();
-    }
-
-    protected override void Start()
-    {
-        base.Start();
-        Index = 0;
-        Type = SegmentType.Head;
-        _isTouchWall = false;
-        _lastPos = Position2D;
-        _lastDir = Vector2.up;
-        _distance = 0;
     }
 
     private void Update()
@@ -93,42 +83,38 @@ public class SnakeHead : SnakeBase
         if (_timer >= 10)
         {
             _timer = 0;
-            Hp += 15;
-            if (Hp > hp)
-            {
-                Hp = hp;
-            }
+            TryHeal(15f);
         }
     }
 
-    protected override void FixedUpdate()
+    internal bool TryHeal(float amount)
     {
-        //移动方式1
-        Move();
-        _distance += (rigidBody.velocity * Time.fixedDeltaTime).magnitude;
-        if (_distance >= SettingConst.Interval / 2 + 0.15f)
+        if (Hp <= 0f || Hp >= hp || !(amount > 0f))
         {
-            if (!_isTouchWall)
-            {
-                MoveBody();
-            }
-            _lastDir = Direction;
-            _lastPos = Position2D;
-            _distance = 0;
+            return false;
         }
-        //移动方式2
-        // _positionHistory.Insert(0,rigidBody.position);
-        // Move();
-        // int index = 0;
-        // for (int i = 1; i < Segments.Count; i++)
-        // {
-        //     Vector2 point = _positionHistory[Mathf.Clamp(index * Gap, 0, _positionHistory.Count - 1)];
-        //     Vector2 dir = point - Segments[i].rigidBody.position;
-        //     Segments[i].MovePos(Segments[i].rigidBody.position + dir.normalized * (Speed * Time.fixedDeltaTime));
-        //     Vector2 dirToHead = rigidBody.position - Segments[i].rigidBody.position;
-        //     Segments[i].SetDirection(dirToHead.normalized);
-        //     index++;
-        // }
+
+        Hp = Mathf.Min(Hp + amount, hp);
+        return true;
+    }
+
+    private void FixedUpdate()
+    {
+        if (_isTouchWall)
+        {
+            rigidBody.linearVelocity = Vector2.zero;
+            return;
+        }
+
+        var position = rigidBody.position;
+        var direction = Direction;
+        _path.Record(position, direction);
+        MoveHead(Time.fixedDeltaTime);
+
+        // All cars and the head advance in the same physics step.
+        // Predict just that step for alignment and record only the actual position next tick.
+        var step = rigidBody.linearVelocity * Time.fixedDeltaTime;
+        FollowBody(position, direction, step);
     }
 
     private void OnCollisionEnter2D(Collision2D other)
@@ -136,6 +122,10 @@ public class SnakeHead : SnakeBase
         if (other.collider.gameObject.CompareTag("CanNotTouch"))
         {
             _isTouchWall = true;
+            foreach (var segment in Segments)
+            {
+                segment.rigidBody.linearVelocity = Vector2.zero;
+            }
             //游戏结束
             GameController.SetGameState(GameState.GameOver);
         }
@@ -159,38 +149,60 @@ public class SnakeHead : SnakeBase
 
         _inputX = Input.GetAxisRaw("Horizontal");
         _inputY = Input.GetAxisRaw("Vertical");
-        //旋转方向
-        _angle += _inputX * rotateSpeed * Time.deltaTime;
-        var deltaDir = Vector2.up * Mathf.Cos(_angle) + Vector2.right * Mathf.Sin(_angle);
-        sprite.up = deltaDir;
-        SetDirection(deltaDir);
-        //速度乘区
-        _multiplier += _inputY * multiplierChangeSpeed * Time.deltaTime;
-        _multiplier = Mathf.Clamp(_multiplier, minSpeedMultiplier, maxSpeedMultiplier);
     }
 
-    private void Move()
+    private void MoveHead(float deltaTime)
     {
-        //蛇身移动逻辑 这里怎么都处理不流畅
-        MoveDelta(Speed);
+        var steerTarget = InputDisable ? 0f : _inputX;
+        var throttle = InputDisable ? 0f : _inputY;
+        var steeringTime = steerTarget == 0f ? SteeringReleaseSeconds : SteeringRampSeconds;
+        _steering = InputDisable ? 0f : Mathf.MoveTowards(_steering, steerTarget, deltaTime / steeringTime);
+        _multiplier = Mathf.Clamp(_multiplier + throttle * multiplierChangeSpeed * deltaTime, minSpeedMultiplier, maxSpeedMultiplier);
+
+        var turnSpeed = Mathf.Min(rotateSpeed, Speed / MinimumTurnRadius);
+        var turn = _steering * turnSpeed * deltaTime;
+        rigidBody.linearVelocity = Heading(_angle + turn * .5f) * Speed;
+        _angle = Mathf.Repeat(_angle + turn + Mathf.PI, 2f * Mathf.PI) - Mathf.PI;
+        SetMovementDirection(Heading(_angle));
     }
 
-    private void MoveBody()
+    private static Vector2 Heading(float angle) => new(Mathf.Sin(angle), Mathf.Cos(angle));
+
+    private void FollowBody(Vector2 headPosition, Vector2 headDirection, Vector2 headStep)
     {
-        for (int i = Segments.Count - 1; i > 0; i--)
+        var sample = _path.LatestSample;
+        var stepDistance = headStep.magnitude;
+        var nextDistance = _path.Distance + stepDistance;
+        var spacingBlend = 1f - Mathf.Exp(-stepDistance / SpacingResponseDistance);
+        var maxAdjustment = stepDistance * MaxSpacingAdjustmentFraction;
+        var previousFollowDistance = 0f;
+        for (var i = 1; i < Segments.Count; i++)
         {
-            if (i != 1)
+            var segment = Segments[i];
+            // Reopen each compressed gap locally so one pickup doesn't pull every car back at once.
+            var missingSpacing = previousFollowDistance + SettingConst.Interval - segment.FollowDistance;
+            var adjustment = missingSpacing <= SpacingTolerance ? missingSpacing : missingSpacing * spacingBlend;
+            segment.FollowDistance += Mathf.Clamp(adjustment, 0f, maxAdjustment);
+            previousFollowDistance = segment.FollowDistance;
+
+            var distance = nextDistance - segment.FollowDistance;
+            Vector2 position;
+            Vector2 direction;
+            if (distance > _path.Distance)
             {
-                Segments[i].SetDirection(Segments[i - 1].Direction);
-                Segments[i].MovePos(Segments[i - 1].Position2D);
+                var t = (float)((distance - _path.Distance) / (nextDistance - _path.Distance));
+                position = headPosition + headStep * t;
+                direction = Vector2.Lerp(headDirection, Direction, t);
             }
             else
             {
-                Segments[i].SetDirection(_lastDir);
-                Segments[i].MovePos(_lastPos);
+                _path.GetPose(distance, ref sample, out position, out direction);
             }
+            segment.FollowPath(position, direction);
         }
+        _path.TrimBefore(nextDistance - previousFollowDistance - TailHistoryReserve);
     }
+
     public void Grow(SegmentType segmentType,string equipName = "")
     {
         SnakeBase seg = null;
@@ -208,21 +220,21 @@ public class SnakeHead : SnakeBase
         }
         if(seg == null )return;
         seg.HeadSegment = this;
-        seg.Index = 1;
-        seg.SetDirection(Direction);
-        seg.transform.position = Position2D - Direction.normalized * SettingConst.Interval;
+        seg.FollowDistance = Segments.Count == 1 ? SettingConst.Interval : Segments[1].FollowDistance * .5f;
+        _path.Record(rigidBody.position, Direction);
+        var sample = _path.LatestSample;
+        _path.GetPose(_path.Distance - seg.FollowDistance, ref sample, out var position, out var direction);
+        seg.BeginJoin(position, direction);
         Segments.Insert(1, seg);
-        for (int i = Segments.Count - 1; i >= 2; i--)
+        for (var index = 1; index < Segments.Count; index++)
         {
-            var segment = Segments[i];
-            segment.Index = i;
-            segment.transform.position -= (Vector3)(Direction.normalized * SettingConst.Interval);
+            Segments[index].Index = index;
         }
     }
 
     public void CutOffBody(int index)
     {
-        if (Segments.Count <= index)
+        if (index <= 0 || Segments.Count <= index)
         {
             return;
         }
@@ -230,7 +242,9 @@ public class SnakeHead : SnakeBase
         for (int i = index; i < Segments.Count; i++)
         {
             var seg = Segments[i];
-            TimerManager.DelayInvoke(() => { seg.OnFallOff(); }, 0.5f);
+            seg.Index = 0;
+            seg.rigidBody.linearVelocity = Vector2.zero;
+            TimerManager.DelayInvoke(seg.gameObject, seg.OnFallOff, 0.5f);
         }
         
         Segments.RemoveRange(index, Segments.Count - index);

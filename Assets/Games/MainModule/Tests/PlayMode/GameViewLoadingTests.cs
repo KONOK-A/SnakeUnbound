@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
@@ -28,6 +29,38 @@ public class GameViewLoadingTests
             if (instance) Object.Destroy(instance);
         instances.Clear();
         yield return null;
+        module.RemoveController<AudioController>();
+    }
+
+    [TestCase(3, 1, 0)]
+    [TestCase(6, 2, 1)]
+    [TestCase(180, 54, 18)]
+    [TestCase(240, 72, 24)]
+    public void WavesRandomizeSeparateEquipmentAndFoodBudgets(int count, int equipment, int food)
+    {
+        var gaming = new Gaming();
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        typeof(Gaming).GetField("_shakeHead", flags).SetValue(gaming, LoadMovementSnake());
+        var randomState = Random.state;
+        try
+        {
+            Random.InitState(53);
+            typeof(Gaming).GetMethod("GenerateCalculate", flags).Invoke(gaming, new object[] { count });
+            var queue = (IEnumerable)typeof(Gaming).GetField("_enemyQueue", flags).GetValue(gaming);
+            var drops = queue.Cast<object>().Select(entry => (EnemyDrop)entry.GetType().GetField("Drop").GetValue(entry)).ToArray();
+            Assert.That(drops.Length, Is.EqualTo(count));
+            Assert.That(drops.Count(drop => drop == EnemyDrop.Equipment), Is.EqualTo(equipment));
+            Assert.That(drops.Count(drop => drop == EnemyDrop.Food), Is.EqualTo(food));
+            if (count >= 180)
+            {
+                Assert.That(drops.Take(count / 2), Has.Member(EnemyDrop.None));
+                Assert.That(drops.Skip(count / 2), Has.Member(EnemyDrop.Equipment).And.Member(EnemyDrop.Food));
+            }
+        }
+        finally
+        {
+            Random.state = randomState;
+        }
     }
 
     [UnityTest]
@@ -84,6 +117,7 @@ public class GameViewLoadingTests
             var segment = snake.Segments[1];
             instances.Add(segment.gameObject);
             Assert.AreEqual(before + 1, snake.Segments.Count);
+            Assert.That(segment.Hp, Is.EqualTo(segment.hp));
             var equip = segment.GetComponentInChildren<EquipBase>();
             Assert.NotNull(equip);
             Assert.AreEqual(assetName, equip.GetType().Name);
@@ -92,6 +126,252 @@ public class GameViewLoadingTests
         }
         yield return null;
         LogAssert.NoUnexpectedReceived();
+    }
+
+    [UnityTest]
+    public IEnumerator RapidFrontPickupsOpenGapsGraduallyAndSurviveAnOlderCarBreaking()
+    {
+        var snake = LoadMovementSnake();
+        var oldCars = new SnakeBase[4];
+        var simulationMode = Physics2D.simulationMode;
+        Physics2D.simulationMode = SimulationMode2D.Script;
+        try
+        {
+            for (var index = oldCars.Length - 1; index >= 0; index--)
+            {
+                snake.Grow(SegmentType.Normal);
+                oldCars[index] = snake.Segments[1];
+                instances.Add(oldCars[index].gameObject);
+            }
+            for (var step = 0; step < 290; step++) SimulateSnake(snake, 0, step < 260 ? 0f : -1f);
+
+            oldCars[0].OnDamage(1f);
+            SnakeLateUpdate.Invoke(oldCars[0], null);
+            var oldFrontPosition = oldCars[0].rigidBody.position;
+            var oldFrontRenderPosition = oldCars[0].transform.position;
+            var newCars = new SnakeBase[3];
+            for (var pickup = 0; pickup < 3; pickup++)
+            {
+                snake.Grow(SegmentType.Normal);
+                var newest = snake.Segments[1];
+                newCars[pickup] = newest;
+                instances.Add(newest.gameObject);
+                Assert.That(newest.Hp, Is.EqualTo(newest.hp));
+                Assert.That(newest.sprite.localScale.x, Is.InRange(.15f, .5f));
+                Assert.That(newest.rigidBody.position.y,
+                    Is.InRange(snake.Segments[2].rigidBody.position.y, snake.rigidBody.position.y));
+            }
+
+            Assert.That(oldCars[0].transform.position, Is.EqualTo(oldFrontRenderPosition));
+            Assert.That(oldCars[0].rigidBody.position, Is.EqualTo(oldFrontPosition));
+            Assert.That(snake.Segments[4], Is.SameAs(oldCars[0]));
+            Assert.That(oldCars[0].Hp, Is.EqualTo(oldCars[0].hp - 1f));
+
+            var deadlineSteps = Mathf.CeilToInt(.24f / Time.fixedDeltaTime) + 2;
+            var previousTailY = oldCars[^1].rigidBody.position.y;
+            for (var step = 0; step < deadlineSteps; step++)
+            {
+                var previousHeadPosition = snake.rigidBody.position;
+                SimulateSnake(snake, 0, 0);
+                var headTravel = snake.rigidBody.position.y - previousHeadPosition.y;
+                var frontTravel = oldCars[0].rigidBody.position.y - oldFrontPosition.y;
+                var tailTravel = oldCars[^1].rigidBody.position.y - previousTailY;
+                Assert.That(frontTravel, Is.InRange(headTravel * .59f, headTravel + .001f));
+                Assert.That(tailTravel, Is.GreaterThan(headTravel * .9f), "The rear must keep its pace as the front opens up.");
+                oldFrontPosition = oldCars[0].rigidBody.position;
+                previousTailY = oldCars[^1].rigidBody.position.y;
+            }
+
+            foreach (var newest in newCars)
+            {
+                Assert.That(newest.GetComponent<Collider2D>().enabled, Is.True);
+                SnakeLateUpdate.Invoke(newest, null);
+                Assert.That(newest.sprite.localScale.x, Is.EqualTo(oldCars[0].sprite.localScale.x).Within(.001f));
+            }
+
+            for (var step = 0; step < 450; step++) SimulateSnake(snake, 0, 0);
+            for (var index = 1; index < snake.Segments.Count; index++)
+            {
+                Assert.That(snake.Segments[index].Index, Is.EqualTo(index));
+                Assert.That(Vector2.Distance(snake.Segments[index].rigidBody.position, snake.Segments[index - 1].rigidBody.position),
+                    Is.EqualTo(SettingConst.Interval).Within(.01f));
+            }
+
+            var shotCar = oldCars[1];
+            var bullet = module.LoadView<Bullet>("EnemyBullet");
+            instances.Add(bullet.gameObject);
+            bullet.transform.position = shotCar.rigidBody.position;
+            bullet.selfCollider.enabled = true;
+            bullet.InitWithData(Vector2.right, 10f, shotCar.Hp, 1f);
+            SimulateSnake(snake, 0, 0);
+            Assert.That(shotCar.Hp, Is.Zero);
+            Assert.That(bullet.gameObject.activeSelf, Is.False);
+            Assert.That(snake.Segments.Count, Is.EqualTo(5));
+            Assert.That(snake.Segments[4], Is.SameAs(oldCars[0]));
+            for (var index = 0; index < newCars.Length; index++)
+            {
+                Assert.That(snake.Segments[newCars.Length - index], Is.SameAs(newCars[index]));
+                Assert.That(newCars[index].Hp, Is.EqualTo(newCars[index].hp));
+            }
+        }
+        finally
+        {
+            Physics2D.simulationMode = simulationMode;
+        }
+        yield return new WaitForSecondsRealtime(.6f);
+        for (var index = 1; index < oldCars.Length; index++)
+        {
+            Assert.That(oldCars[index].gameObject.activeSelf, Is.False);
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator FoodRestoresHeadHealthWithoutGrowingTheSnake()
+    {
+        using var audioPreferences = new GameAudioPreferences();
+        var snake = LoadMovementSnake();
+        var simulationMode = Physics2D.simulationMode;
+        Physics2D.simulationMode = SimulationMode2D.Script;
+        try
+        {
+            snake.Grow(SegmentType.Normal);
+            var body = snake.Segments[1];
+            instances.Add(body.gameObject);
+            body.OnDamage(10f);
+            var bodyHp = body.Hp;
+            var food = DropFoodAt("Enemy_MachineGun", snake.rigidBody.position);
+            SimulateSnake(snake, 0, 0);
+            Assert.That(food.gameObject.activeSelf, Is.True, "Full health should leave the pickup available.");
+
+            snake.OnDamage(40f);
+            SimulateSnake(snake, 0, 0);
+            Assert.That(snake.Hp, Is.EqualTo(snake.hp - 15f));
+            Assert.That(food.gameObject.activeSelf, Is.False);
+
+            var secondFood = DropFoodAt("Enemy_Shield", snake.rigidBody.position);
+            SimulateSnake(snake, 0, 0);
+            Assert.That(snake.Hp, Is.EqualTo(snake.hp));
+            Assert.That(secondFood.gameObject.activeSelf, Is.False);
+            Assert.That(snake.Segments.Count, Is.EqualTo(2));
+            Assert.That(snake.Segments[1], Is.SameAs(body));
+            Assert.That(body.Hp, Is.EqualTo(bodyHp));
+        }
+        finally
+        {
+            Physics2D.simulationMode = simulationMode;
+        }
+        yield return null;
+
+        Food DropFoodAt(string assetName, Vector2 position)
+        {
+            var existing = Object.FindObjectsByType<Food>(FindObjectsSortMode.None);
+            var enemy = module.LoadView<EnemyBase>(assetName, null, 1f, snake.transform, EnemyDrop.Food, position);
+            instances.Add(enemy.gameObject);
+            module.LoadController<GameController>().AddEnemyCount();
+            enemy.OnDamage(enemy.Hp);
+            Assert.That(enemy.gameObject.activeSelf, Is.False);
+            var food = Object.FindObjectsByType<Food>(FindObjectsSortMode.None).Except(existing).Single();
+            if (!instances.Contains(food.gameObject)) instances.Add(food.gameObject);
+            Assert.That((Vector2)food.transform.position, Is.EqualTo(position));
+            return food;
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator LongSnakeFollowsTheHeadPathThroughReversalsAndSpeedChanges()
+    {
+        var snake = LoadMovementSnake();
+        for (var index = 0; index < 23; index++)
+        {
+            snake.Grow(SegmentType.Normal);
+            instances.Add(snake.Segments[1].gameObject);
+        }
+
+        var simulationMode = Physics2D.simulationMode;
+        Physics2D.simulationMode = SimulationMode2D.Script;
+        try
+        {
+            var path = new List<Vector2> { snake.rigidBody.position };
+            for (var step = 0; step < 900; step++)
+            {
+                SimulateSnake(snake, 0, 1);
+                path.Add(snake.rigidBody.position);
+            }
+
+            var previousDirection = snake.Direction;
+            var reachedMinimum = false;
+            for (var step = 0; step < 220; step++)
+            {
+                var steering = step % 80 < 40 ? 1f : -1f;
+                SimulateSnake(snake, steering, step < 130 ? -1f : 1f);
+                reachedMinimum |= snake.Speed < 1.68f;
+                path.Add(snake.rigidBody.position);
+                var turn = Vector2.SignedAngle(previousDirection, snake.Direction);
+                Assert.That(Mathf.Abs(turn), Is.LessThan(2.4f));
+                if (step == 0) Assert.That(turn, Is.InRange(-1.3f, -.1f));
+                if (step % 40 == 8) Assert.That(steering * turn, Is.LessThan(-.8f));
+                previousDirection = snake.Direction;
+
+                var previousPos = path[path.Count - 1];
+                var distanceToCar = SettingConst.Interval;
+                var carIndex = 1;
+                for (var sample = path.Count - 2; sample >= 0 && carIndex < snake.Segments.Count; sample--)
+                {
+                    var length = Vector2.Distance(previousPos, path[sample]);
+                    if (distanceToCar <= length && length > 0)
+                    {
+                        var expected = Vector2.Lerp(previousPos, path[sample], distanceToCar / length);
+                        var actual = snake.Segments[carIndex].rigidBody.position;
+                        Assert.That(Vector2.Distance(actual, expected), Is.LessThan(.035f), $"Car {carIndex}, physics step {step}");
+                        carIndex++;
+                        distanceToCar += SettingConst.Interval;
+                    }
+                    distanceToCar -= length;
+                    previousPos = path[sample];
+                }
+                Assert.That(carIndex, Is.EqualTo(snake.Segments.Count));
+            }
+            Assert.That(reachedMinimum, Is.True);
+
+            var detached = snake.Segments[18];
+            var detachedPosition = detached.rigidBody.position;
+            snake.CutOffBody(18);
+            snake.Grow(SegmentType.Normal);
+            instances.Add(snake.Segments[1].gameObject);
+            snake.CutOffBody(detached.Index);
+            SimulateSnake(snake, 0, 0);
+            Assert.That(snake.Segments.Count, Is.EqualTo(19));
+            Assert.That(detached.rigidBody.position, Is.EqualTo(detachedPosition));
+        }
+        finally
+        {
+            Physics2D.simulationMode = simulationMode;
+        }
+        yield return null;
+    }
+
+    private SnakeHead LoadMovementSnake()
+    {
+        var snake = module.LoadView<SnakeHead>("Snake");
+        instances.Add(snake.gameObject);
+        snake.enabled = false;
+        snake.transform.position = new Vector3(-250, -250);
+        Physics2D.SyncTransforms();
+        snake.SetDirection(Vector2.up);
+        return snake;
+    }
+
+    private static readonly MethodInfo SnakeFixedUpdate = typeof(SnakeHead).GetMethod("FixedUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly MethodInfo SnakeLateUpdate = typeof(SnakeBase).GetMethod("LateUpdate", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo Horizontal = typeof(SnakeHead).GetField("_inputX", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo Vertical = typeof(SnakeHead).GetField("_inputY", BindingFlags.Instance | BindingFlags.NonPublic);
+
+    private static void SimulateSnake(SnakeHead snake, float steering, float throttle)
+    {
+        Horizontal.SetValue(snake, steering);
+        Vertical.SetValue(snake, throttle);
+        SnakeFixedUpdate.Invoke(snake, null);
+        Assert.That(Physics2D.Simulate(Time.fixedDeltaTime), Is.True);
     }
 
 }

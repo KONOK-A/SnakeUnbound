@@ -6,6 +6,13 @@ using XFFSM;
 using XFGameFramework;
 using XFGameFramework.Overlap;
 
+public enum EnemyDrop
+{
+    None,
+    Equipment,
+    Food
+}
+
 /// <summary>
 /// 敌人基类
 /// </summary>
@@ -24,7 +31,8 @@ public abstract class EnemyBase : View
     public Transform Target { get; set; }
     private readonly Timer hurtTimer = new Timer();
     protected bool IsHurting;
-    protected bool IsDropItem;
+    private EnemyDrop _drop;
+    protected bool IsDropItem => _drop == EnemyDrop.Equipment;
 
     private void OnBecameVisible()
     {
@@ -38,7 +46,7 @@ public abstract class EnemyBase : View
     /// <summary>
     /// View加载完成回调
     /// </summary>
-    /// <param name="param">依次传入血量增益、追击目标、是否掉落物品、位置</param>
+    /// <param name="param">依次传入血量增益、追击目标、掉落类型（兼容原装备掉落标记）、位置</param>
     public override void OnLoaded(params object[] param)
     {
         base.OnLoaded(param);
@@ -49,12 +57,17 @@ public abstract class EnemyBase : View
         //追击目标
         Transform target = (Transform)param[1];
         Target = target;
-        //是否掉落物品
-        bool b = (bool)param[2];
+        if (param[2] is EnemyDrop drop)
+        {
+            _drop = drop;
+        }
+        else
+        {
+            SetItem((bool)param[2]);
+        }
         //设置位置
         Vector2 pos = (Vector2)param[3];
         transform.position = pos;
-        IsDropItem = b;
         Speed = speed;
         IsHurting = false;
         sprites.ForEach(s =>
@@ -118,7 +131,7 @@ public abstract class EnemyBase : View
 
     public virtual EnemyBase SetItem(bool b)
     {
-        IsDropItem = b;
+        _drop = b ? EnemyDrop.Equipment : EnemyDrop.None;
         return this;
     }
 
@@ -133,6 +146,11 @@ public abstract class EnemyBase : View
         Module.LoadController<AudioController>().PlaySound("机体爆炸1");
         Module.LoadController<EffectController>().ShowEffect("AABomb", transform.position);
         Module.LoadController<GameController>().ReduceEnemyCount();
-        
+
+        if (_drop == EnemyDrop.Food)
+        {
+            var food = Module.LoadView<Food>();
+            if (food) food.transform.position = transform.position;
+        }
     }
 }
