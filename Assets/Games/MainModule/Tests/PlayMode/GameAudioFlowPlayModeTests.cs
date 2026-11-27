@@ -18,6 +18,7 @@ public class GameAudioFlowPlayModeTests
     private float mTimeScale;
     private int mFrameRate;
     private GameAudioPreferences mPreferences;
+    private Action mRestoreGameSettings;
     private static AudioSource Music => AudioPlayer.GetAuidoController("Music")?.AudioSource;
     private static bool MusicPlaying => Music && Music.isPlaying && Music.clip;
     [UnityTest]
@@ -34,6 +35,7 @@ public class GameAudioFlowPlayModeTests
         mOwnsSession = true;
         try
         {
+            mRestoreGameSettings = BackupAndClearGameSettings();
             Time.timeScale = 1;
             yield return SceneManager.LoadSceneAsync("Main", LoadSceneMode.Single);
             yield return WaitUntil(() => Object.FindFirstObjectByType<StartPanel>() && MusicPlaying, "Main -> StartPanel / BGM");
@@ -53,13 +55,29 @@ public class GameAudioFlowPlayModeTests
             for (var round = 0; round < 2; round++)
             {
                 var settings = Object.FindFirstObjectByType<GameSettingPanel>();
-                settings.OnGenerateParamInputFieldSubmit("1");
-                settings.OnMaxEnemyGenerateCountInputFieldSubmit("150");
-                settings.OnMaxEnemyCountInputFieldSubmit("150");
-                settings.OnHpAddParamInputFieldSubmit("0.01");
+                Assert.IsTrue(settings.btnEnterGame.interactable);
+                var displayed = new[] { settings.generateParamInputField.text, settings.maxEnemyGenerateCountInputField.text,
+                    settings.maxEnemyCountInputField.text, settings.hpAddParamInputField.text };
+                if (round == 0)
+                {
+                    CollectionAssert.AreEqual(new[] { "1.3", "180", "200", "0.02" }, displayed);
+                    settings.generateParamInputField.onSubmit.Invoke("1");
+                    settings.maxEnemyGenerateCountInputField.onEndEdit.Invoke("150");
+                    settings.maxEnemyCountInputField.onEndEdit.Invoke("150");
+                    settings.hpAddParamInputField.onSubmit.Invoke("0,01");
+                }
+                else
+                {
+                    CollectionAssert.AreEqual(new[] { "1", "150", "150", "0.01" }, displayed);
+                }
                 InvokeButton(settings, "OnBtnEnterGame");
                 yield return WaitUntil(() => SceneManager.GetActiveScene().name == "Game" &&
                     Object.FindFirstObjectByType<GamePanel>() && MusicPlaying, "settings -> Gaming / BGM");
+                var gameplay = module.LoadController<GameController>();
+                Assert.AreEqual(1f, gameplay.GenerateParam);
+                Assert.AreEqual(150, gameplay.MaxEnemyGenerateCount);
+                Assert.AreEqual(150, gameplay.MaxEnemyCount);
+                Assert.AreEqual(0.01f, gameplay.HpAddParam);
                 Assert.NotNull(GameObject.Find("Virtual Camera").GetComponent<AudioPlayer>());
                 var gameMusic = Music.clip;
                 yield return VerifyOverlapQueriesAdvance();
@@ -126,10 +144,38 @@ public class GameAudioFlowPlayModeTests
         if (ModuleManager.GetModule<MainModule>() != null) ModuleManager.CloseModule<MainModule>();
         mPreferences?.Dispose();
         mPreferences = null;
+        mRestoreGameSettings?.Invoke();
+        mRestoreGameSettings = null;
         Time.timeScale = mTimeScale;
         Application.targetFrameRate = mFrameRate;
         mOwnsSession = false;
         yield return null;
+    }
+
+    private static Action BackupAndClearGameSettings()
+    {
+        const string prefix = "MainModule.GameSettings.";
+        var floats = new[] { prefix + "GenerateParam", prefix + "HpAddParam" }
+            .ToDictionary(key => key, key => PlayerPrefs.HasKey(key) ? PlayerPrefs.GetFloat(key) : (float?)null);
+        var ints = new[] { prefix + "MaxEnemyGenerateCount", prefix + "MaxEnemyCount" }
+            .ToDictionary(key => key, key => PlayerPrefs.HasKey(key) ? PlayerPrefs.GetInt(key) : (int?)null);
+        foreach (var key in floats.Keys.Concat(ints.Keys))
+            PlayerPrefs.DeleteKey(key);
+
+        return () =>
+        {
+            foreach (var preference in floats)
+            {
+                if (preference.Value.HasValue) PlayerPrefs.SetFloat(preference.Key, preference.Value.Value);
+                else PlayerPrefs.DeleteKey(preference.Key);
+            }
+            foreach (var preference in ints)
+            {
+                if (preference.Value.HasValue) PlayerPrefs.SetInt(preference.Key, preference.Value.Value);
+                else PlayerPrefs.DeleteKey(preference.Key);
+            }
+            PlayerPrefs.Save();
+        };
     }
 
     private static IEnumerator VerifyOverlapQueriesAdvance()

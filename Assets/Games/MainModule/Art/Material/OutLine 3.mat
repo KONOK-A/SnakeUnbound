@@ -39,6 +39,10 @@ Material:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _OutlineDistanceTex:
+        m_Texture: {fileID: 2800000, guid: 1dadc610220d8074fa676d4290667a68, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _NormalMap:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -58,12 +62,11 @@ Material:
     m_Ints: []
     m_Floats:
     - Vector1_100C0CB9: -0.1
-    - _AlphaThreshold: 0.01
     - _Damaged: 0
     - _EnableExternalAlpha: 0
-    - _Light: 2
+    - _Light: 1.4
     - _OutLine: 0
-    - _OutlineWidth: 20
+    - _OutlineWidth: 16
     - _QueueControl: 0
     - _QueueOffset: 0
     m_Colors:

@@ -1,96 +1,83 @@
-Shader "Custom/2DOutline"{
-    
-    Properties{
-        _MainTex("Texture",2D) = "white" {}
-        _OutlineWidth("OutlineWidth",Range(0,20)) = 0
-        _OutlineColor("OutlineColor",Color) = (0,0,0,1)   
-        _AlphaThreshold("AlphaThreshold",Range(0,1)) = 0  
-        _Light("Light",Range(1,5)) =1
+Shader "Custom/2DOutline"
+{
+    Properties
+    {
+        [PerRendererData] _MainTex("Sprite Texture", 2D) = "white" {}
+        [NoScaleOffset] _OutlineDistanceTex("Outline Distance", 2D) = "white" {}
+        _OutlineWidth("Outline Width (Source Pixels)", Range(0, 20)) = 0
+        _OutlineColor("Outline Color", Color) = (0, 0, 0, 1)
+        _Light("Outline Brightness", Range(1, 5)) = 1
+        [HideInInspector] _Color("Tint", Color) = (1, 1, 1, 1)
     }
 
-    SubShader{
-        Tags { "Queue" = "Transparent" "RenderType" = "Transparent"}
+    SubShader
+    {
+        // The distance texture shares the standalone sprite's UVs.
+        Tags { "RenderPipeline" = "UniversalPipeline" "Queue" = "Transparent" "RenderType" = "Transparent" "CanUseSpriteAtlas" = "False" }
+        ZWrite Off
+        Blend One OneMinusSrcAlpha
+        Cull Off
 
+        Pass
+        {
+            Name "SpriteOutline"
 
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
 
-        Pass{
-            ZWrite Off
-            Blend SrcAlpha OneMinusSrcAlpha
-            Cull Off
-            CGPROGRAM
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/Core2D.hlsl"
 
-            #pragma vertex vert
-            #pragma fragment frag
-            #include "UnityCG.cginc"
-
-            
-            struct appdata{
-                float4 vertex : POSITION;
-                float2 uv : TEXCOORD0;
-            };
-            struct v2f{
-                float4 pos : SV_POSITION;
-                float2 uv : TEXCOORD0;
-            };
-
-            
-            sampler2D _MainTex;
-            float4 _MainTex_ST; //获取_MainTex纹理的Tiling和Offset，带入xyzw
-            float4 _MainTex_TexelSize;//获取_MainTex纹理的宽高，4个分量如下：Vector4(1 / width, 1 / height, width, height)
-            
-            float _OutlineWidth;
-            float4 _OutlineColor;
-            float _AlphaThreshold;
-            float _Light;
-            
-            //顶点着色器不做额外操作
-            v2f vert (appdata v)
+            struct Attributes
             {
-                v2f o;
-                o.pos = UnityObjectToClipPos(v.vertex);
-                o.uv = TRANSFORM_TEX(v.uv, _MainTex);
-                return o;
+                float3 positionOS : POSITION;
+                float2 uv : TEXCOORD0;
+                half4 color : COLOR;
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float2 uv : TEXCOORD0;
+                half4 color : COLOR;
+            };
+
+            TEXTURE2D(_MainTex);
+            TEXTURE2D(_OutlineDistanceTex);
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _MainTex_ST;
+                half4 _Color;
+                half4 _OutlineColor;
+                float _OutlineWidth;
+                half _Light;
+            CBUFFER_END
+
+            Varyings Vert(Attributes input)
+            {
+                Varyings output;
+                output.positionCS = TransformObjectToHClip(UnityFlipSprite(input.positionOS, unity_SpriteProps.xy));
+                output.uv = TRANSFORM_TEX(input.uv, _MainTex);
+                output.color = input.color * unity_SpriteColor * _Color;
+                return output;
             }
 
-            
-            //片元着色器
-            half4 frag(v2f v) : SV_Target{
-                fixed4 col = tex2D(_MainTex,v.uv);
-                
-                //获取自身alpha
-                float pointAlpha = col.a;
+            half4 Frag(Varyings input) : SV_Target
+            {
+                half4 sprite = SAMPLE_TEXTURE2D(_MainTex, sampler_LinearClamp, input.uv);
 
-                //获取周围上下左右4个点的UV
-                float2 up_uv = v.uv + float2(0,_OutlineWidth * _MainTex_TexelSize.y);
-                float2 down_uv = v.uv + float2(0,-_OutlineWidth * _MainTex_TexelSize.y);
-                float2 left_uv = v.uv + float2(-_OutlineWidth * _MainTex_TexelSize.x,0);
-                float2 right_uv = v.uv + float2(_OutlineWidth * _MainTex_TexelSize.x,0);
+                // Red encodes signed distance in source pixels: -32 inside, +32 outside.
+                float distance = (SAMPLE_TEXTURE2D(_OutlineDistanceTex, sampler_LinearClamp, input.uv).r - 0.5) * 64.0;
+                float feather = max(0.5 * fwidth(distance), 0.5);
+                float inner = smoothstep(-feather, feather, distance);
+                float outer = smoothstep(-feather, feather, distance - _OutlineWidth);
+                half outlineAlpha = (inner - outer) * _OutlineColor.a * (1.0h - sprite.a);
 
-                //获取周围上下左右4个点的alpha总和
-                float aroundAlpha = tex2D(_MainTex,up_uv).a +
-                tex2D(_MainTex,down_uv).a + 
-                tex2D(_MainTex,left_uv).a + 
-                tex2D(_MainTex,right_uv).a;
-            
-                //周围的透明度step
-                float arroundStep = step(0.01,aroundAlpha);
-                //自身的透明度step
-                float pointStep = step(_AlphaThreshold,pointAlpha);
-                
-                //乘上亮度值
-                _OutlineColor.rgb = _OutlineColor.rgb * _Light;
-
-                //先把周围和自身都改成描边颜色
-                float4 result = lerp(col,_OutlineColor,arroundStep);
-                //把自身原色还远
-                result = lerp(result,col,pointStep);
-                //返回
-                return result;
-                
+                // Composite the stroke behind the sprite, then apply the renderer tint and fade to both.
+                half3 rgb = sprite.rgb * sprite.a + _OutlineColor.rgb * (_Light * outlineAlpha);
+                return half4(rgb * input.color.rgb, sprite.a + outlineAlpha) * input.color.a;
             }
-            ENDCG
+            ENDHLSL
         }
     }
-    FallBack "Sprites/Default"
 }
-

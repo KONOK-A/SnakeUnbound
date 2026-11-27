@@ -1,8 +1,4 @@
-using System;
-using System.Collections;
-using System.Collections.Generic;
 using System.Globalization;
-using UnityEngine;
 using UnityEngine.UI;
 using XFGameFramework;
 
@@ -13,122 +9,81 @@ public class GameSettingPanel : Panel
     public InputField maxEnemyGenerateCountInputField;
     public InputField maxEnemyCountInputField;
     public InputField hpAddParamInputField;
+
     private GameController GameController => Module.LoadController<GameController>();
+
     public override void OnLoaded(params object[] param)
     {
         base.OnLoaded(param);
-        btnEnterGame.interactable = false;
+        var controller = GameController;
+        controller.LoadGameSettings();
+        generateParamInputField.SetTextWithoutNotify(controller.GenerateParam.ToString(CultureInfo.InvariantCulture));
+        maxEnemyGenerateCountInputField.SetTextWithoutNotify(controller.MaxEnemyGenerateCount.ToString(CultureInfo.InvariantCulture));
+        maxEnemyCountInputField.SetTextWithoutNotify(controller.MaxEnemyCount.ToString(CultureInfo.InvariantCulture));
+        hpAddParamInputField.SetTextWithoutNotify(controller.HpAddParam.ToString(CultureInfo.InvariantCulture));
+        btnEnterGame.interactable = true;
     }
 
-    private void Update()
+    public void OnGenerateParamInputFieldSubmit(string text) => OnGenerateParamInputFieldEndEdit(text);
+
+    public void OnGenerateParamInputFieldEndEdit(string text)
     {
-        if (GameController.HpAddParam != 0 && GameController.MaxEnemyCount != 0 &&
-            GameController.MaxEnemyGenerateCount != 0 && GameController.GenerateParam != 0)
-        {
-            btnEnterGame.interactable = true;
-        }
-        else
-        {
-            btnEnterGame.interactable = false;
-        }
+        var controller = GameController;
+        if (TryParseDecimal(text, out var value))
+            controller.SetGenerateParam(value);
+        generateParamInputField.SetTextWithoutNotify(controller.GenerateParam.ToString(CultureInfo.InvariantCulture));
     }
 
-    public void OnGenerateParamInputFieldSubmit(string str)
+    public void OnMaxEnemyGenerateCountInputFieldSubmit(string text) => OnMaxEnemyGenerateCountInputFieldEndEdit(text);
+
+    public void OnMaxEnemyGenerateCountInputFieldEndEdit(string text)
     {
-        if(str.IsNullOrEmpty()) return;
-        float value = float.Parse(str);
-        if (value is < 1 or > 2)
-        {
-            value = Mathf.Clamp(value, 1, 2);
-            generateParamInputField.text = value.ToString(CultureInfo.InvariantCulture);
-        }
-        GameController.SetGenerateParam(value);
+        var controller = GameController;
+        if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+            controller.SetMaxEnemyGenerateCount(value);
+        maxEnemyGenerateCountInputField.SetTextWithoutNotify(controller.MaxEnemyGenerateCount.ToString(CultureInfo.InvariantCulture));
     }
-    public void OnGenerateParamInputFieldEndEdit(string str)
+
+    public void OnMaxEnemyCountInputFieldSubmit(string text) => OnMaxEnemyCountInputFieldEndEdit(text);
+
+    public void OnMaxEnemyCountInputFieldEndEdit(string text)
     {
-        if(str.IsNullOrEmpty()) return;
-        float value = float.Parse(str);
-        if (value is < 1 or > 2)
-        {
-            value = Mathf.Clamp(value, 1, 2);
-            generateParamInputField.text = value.ToString(CultureInfo.InvariantCulture);
-        }
-        GameController.SetGenerateParam(value);
+        var controller = GameController;
+        if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+            controller.SetMaxEnemyCount(value);
+        maxEnemyCountInputField.SetTextWithoutNotify(controller.MaxEnemyCount.ToString(CultureInfo.InvariantCulture));
     }
-    public void OnMaxEnemyGenerateCountInputFieldSubmit(string str)
+
+    public void OnHpAddParamInputFieldSubmit(string text) => OnHpAddParamInputFieldEndEdit(text);
+
+    public void OnHpAddParamInputFieldEndEdit(string text)
     {
-        if(str.IsNullOrEmpty()) return;
-        int value = int.Parse(str);
-        if (value is < 150 or > 240)
-        {
-            value = Mathf.Clamp(value, 150, 240);
-            maxEnemyGenerateCountInputField.text = value.ToString();
-        }
-        GameController.SetMaxEnemyGenerateCount(value);
+        var controller = GameController;
+        if (TryParseDecimal(text, out var value))
+            controller.SetHpAddParam(value);
+        hpAddParamInputField.SetTextWithoutNotify(controller.HpAddParam.ToString(CultureInfo.InvariantCulture));
     }
-    public void OnMaxEnemyGenerateCountInputFieldEndEdit(string str)
+
+    private static bool TryParseDecimal(string text, out float value)
     {
-        if(str.IsNullOrEmpty()) return;
-        int value = int.Parse(str);
-        if (value is < 150 or > 240)
-        {
-            value = Mathf.Clamp(value, 150, 240);
-            maxEnemyGenerateCountInputField.text = value.ToString();
-        }
-        GameController.SetMaxEnemyGenerateCount(value);
-    }
-    public void OnMaxEnemyCountInputFieldSubmit(string str)
-    {
-        if(str.IsNullOrEmpty()) return;
-        int value = int.Parse(str);
-        if (value is < 150 or > 300)
-        {
-            value = Mathf.Clamp(value, 150, 300);
-            maxEnemyCountInputField.text = value.ToString();
-        }
-        GameController.SetMaxEnemyCount(value);
-    }
-    public void OnMaxEnemyCountInputFieldEndEdit(string str)
-    {
-        if(str.IsNullOrEmpty()) return;
-        int value = int.Parse(str);
-        if (value is < 150 or > 300)
-        {
-            value = Mathf.Clamp(value, 150, 300);
-            maxEnemyCountInputField.text = value.ToString();
-        }
-        GameController.SetMaxEnemyCount(value);
-    }
-    public void OnHpAddParamInputFieldSubmit(string str)
-    {
-        if(str.IsNullOrEmpty()) return;
-        float value = float.Parse(str);
-        if (value is < 0.01f or > 0.05f)
-        {
-            value = Mathf.Clamp(value, 0.01f, 0.05f);
-            hpAddParamInputField.text = value.ToString(CultureInfo.InvariantCulture);
-        }
-        GameController.SetHpAddParam(value);
-    }
-    public void OnHpAddParamInputFieldEndEdit(string str)
-    {
-        if(str.IsNullOrEmpty()) return;
-        float value = float.Parse(str);
-        if (value is < 0.01f or > 0.05f)
-        {
-            value = Mathf.Clamp(value, 0.01f, 0.05f);
-            hpAddParamInputField.text = value.ToString(CultureInfo.InvariantCulture);
-        }
-        GameController.SetHpAddParam(value);
+        return float.TryParse(text?.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+            && !float.IsNaN(value) && !float.IsInfinity(value);
     }
 
     public void OnBtnBackToMenu()
     {
-        Module.LoadController<GameController>().SetGameState(GameState.Start);
+        GameController.SetGameState(GameState.Start);
     }
 
     public void OnBtnEnterGame()
     {
-        Module.LoadController<GameController>().SetGameState(GameState.Game);
+        OnGenerateParamInputFieldEndEdit(generateParamInputField.text);
+        OnMaxEnemyGenerateCountInputFieldEndEdit(maxEnemyGenerateCountInputField.text);
+        OnMaxEnemyCountInputFieldEndEdit(maxEnemyCountInputField.text);
+        OnHpAddParamInputFieldEndEdit(hpAddParamInputField.text);
+
+        var controller = GameController;
+        controller.SaveGameSettings();
+        controller.SetGameState(GameState.Game);
     }
 }

@@ -1,3 +1,4 @@
+using UnityEngine;
 using XFABManager;
 using XFFSM;
 using XFGameFramework;
@@ -12,6 +13,13 @@ public enum GameState
 
 public class GameController : Controller
 {
+    private const string GenerateParamKey = "MainModule.GameSettings.GenerateParam";
+    private const string MaxEnemyGenerateCountKey = "MainModule.GameSettings.MaxEnemyGenerateCount";
+    private const string MaxEnemyCountKey = "MainModule.GameSettings.MaxEnemyCount";
+    private const string HpAddParamKey = "MainModule.GameSettings.HpAddParam";
+    private const float DefaultGenerateParam = 1.3f;
+    private const float DefaultHpAddParam = 0.02f;
+
     private GameModel GetGameModel()
     {
         GameModel model = Module.LoadModel<GameModel>();
@@ -40,21 +48,44 @@ public class GameController : Controller
 
     public void SetMaxEnemyCount(int count)
     {
-        GetGameModel().MaxEnemyCount = count;
+        GetGameModel().MaxEnemyCount = Mathf.Clamp(count, 150, 300);
     }
 
     public void SetMaxEnemyGenerateCount(int count)
     {
-        GetGameModel().MaxEnemyGenerateCount = count;
+        GetGameModel().MaxEnemyGenerateCount = Mathf.Clamp(count, 150, 240);
     }
     public void SetGenerateParam(float value)
     {
-        GetGameModel().GenerateParam = value;
+        GetGameModel().GenerateParam = float.IsNaN(value) || float.IsInfinity(value)
+            ? DefaultGenerateParam
+            : Mathf.Clamp(value, 1f, 2f);
     }
     public void SetHpAddParam(float value)
     {
-        GetGameModel().HpAddParam = value;
+        GetGameModel().HpAddParam = float.IsNaN(value) || float.IsInfinity(value)
+            ? DefaultHpAddParam
+            : Mathf.Clamp(value, 0.01f, 0.05f);
     }
+
+    public void LoadGameSettings()
+    {
+        SetGenerateParam(PlayerPrefs.GetFloat(GenerateParamKey, DefaultGenerateParam));
+        SetMaxEnemyGenerateCount(PlayerPrefs.GetInt(MaxEnemyGenerateCountKey, 180));
+        SetMaxEnemyCount(PlayerPrefs.GetInt(MaxEnemyCountKey, 200));
+        SetHpAddParam(PlayerPrefs.GetFloat(HpAddParamKey, DefaultHpAddParam));
+    }
+
+    public void SaveGameSettings()
+    {
+        var model = GetGameModel();
+        PlayerPrefs.SetFloat(GenerateParamKey, model.GenerateParam);
+        PlayerPrefs.SetInt(MaxEnemyGenerateCountKey, model.MaxEnemyGenerateCount);
+        PlayerPrefs.SetInt(MaxEnemyCountKey, model.MaxEnemyCount);
+        PlayerPrefs.SetFloat(HpAddParamKey, model.HpAddParam);
+        PlayerPrefs.Save();
+    }
+
     public void SetEnemyCount(int count)
     {
         GetGameModel().CurrentEnemies = count;
