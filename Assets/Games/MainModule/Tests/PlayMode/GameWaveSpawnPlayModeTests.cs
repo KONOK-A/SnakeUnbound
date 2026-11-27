@@ -69,18 +69,19 @@ public class GameWaveSpawnPlayModeTests
     }
 
     [UnityTest]
-    public IEnumerator CameraIsAvailableOnlyDuringTheActiveArena()
+    public IEnumerator NewRunStartsDirectlyAndRetryWaitsForTheArenaToFadeIn()
     {
         yield return BeginArenaLoad();
         yield return WaitFor(() => Object.FindFirstObjectByType<LoadingPanel>()
             && !Object.FindFirstObjectByType<GamePanel>(), "arena loading panel");
-        var gaming = CurrentGaming();
+        Assert.That(CurrentGaming(), Is.Null, "The arena state must wait for the scene to load.");
         var camera = typeof(Gaming).GetField("_cinemachineVirtualCamera", PrivateInstance);
-        Assert.That(camera.GetValue(gaming), Is.Null);
-        Assert.DoesNotThrow(gaming.OnUpdate);
 
         yield return WaitFor(() => Object.FindFirstObjectByType<GamePanel>(), "game HUD");
+        var gaming = CurrentGaming();
         Assert.That(camera.GetValue(gaming), Is.Not.Null);
+        Assert.That(Time.timeScale, Is.EqualTo(1f), "A new run must start as soon as the arena is ready.");
+        yield return WaitFor(() => !Object.FindFirstObjectByType<LoadingPanel>(), "arena ready");
 
         _game.SetGameState(GameState.GameOver);
         yield return WaitFor(() => Object.FindFirstObjectByType<GameOverPanel>(), "game over");
@@ -90,11 +91,12 @@ public class GameWaveSpawnPlayModeTests
         Object.FindFirstObjectByType<GameOverPanel>().OnBtnRestartClick();
         yield return WaitFor(() => Object.FindFirstObjectByType<LoadingPanel>()
             && !Object.FindFirstObjectByType<GamePanel>(), "arena retry loading panel");
-        gaming = CurrentGaming();
-        Assert.That(camera.GetValue(gaming), Is.Null);
-        Assert.DoesNotThrow(gaming.OnUpdate);
+        Assert.That(CurrentGaming(), Is.Null);
         yield return WaitFor(() => Object.FindFirstObjectByType<GamePanel>(), "retry HUD");
-        Assert.That(camera.GetValue(gaming), Is.Not.Null);
+        Assert.That(camera.GetValue(CurrentGaming()), Is.Not.Null);
+        Assert.That(Time.timeScale, Is.EqualTo(0f));
+        yield return WaitFor(() => !Object.FindFirstObjectByType<LoadingPanel>(), "retry fade-in");
+        Assert.That(Time.timeScale, Is.EqualTo(1f));
     }
 
     [UnityTearDown]
@@ -126,9 +128,11 @@ public class GameWaveSpawnPlayModeTests
         PlayerPrefs.SetInt(HintPreference, 1);
         Time.timeScale = 1f;
         yield return SceneManager.LoadSceneAsync("Main", LoadSceneMode.Single);
-        yield return WaitFor(() => Object.FindFirstObjectByType<StartPanel>(), "main menu");
+        yield return WaitFor(() => Object.FindFirstObjectByType<StartPanel>()
+            && !Object.FindFirstObjectByType<LoadingPanel>(), "main menu");
         Object.FindFirstObjectByType<StartPanel>().OnBtnStartClicked();
-        yield return WaitFor(() => Object.FindFirstObjectByType<GameSettingPanel>(), "game settings");
+        yield return WaitFor(() => Object.FindFirstObjectByType<GameSettingPanel>()
+            && !Object.FindFirstObjectByType<LoadingPanel>(), "game settings");
         _game = ModuleManager.GetModule<MainModule>().LoadController<GameController>();
         _game.SetGameState(GameState.Game);
     }
@@ -136,7 +140,7 @@ public class GameWaveSpawnPlayModeTests
     private static Gaming CurrentGaming()
     {
         var state = FSMController.GetFSM("GameState").GetCurrentStateInfo(0);
-        return ((IEnumerable)typeof(FSMStateNode).GetField("states", PrivateInstance).GetValue(state)).OfType<Gaming>().Single();
+        return ((IEnumerable)typeof(FSMStateNode).GetField("states", PrivateInstance).GetValue(state)).OfType<Gaming>().SingleOrDefault();
     }
 
     private static void MoveTo(SnakeHead head, Vector2 position)

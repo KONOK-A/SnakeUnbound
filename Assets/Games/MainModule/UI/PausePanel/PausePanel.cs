@@ -23,7 +23,6 @@ public class PausePanel : Panel
 
     public void OnBtnMenuClick()
     {
-        Close();
         Module.LoadController<GameController>().SetGameState(GameState.Start);
     }
 

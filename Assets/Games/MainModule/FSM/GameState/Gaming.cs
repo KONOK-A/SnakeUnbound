@@ -29,11 +29,9 @@ public class Gaming : FSMState
     private SnakeHead _shakeHead;
     private double _nextWaveAt;
     private int _waves;
-    private int _sceneLoadVersion;
     private Coroutine _coroutine;
     private GamePanel _gamePanel;
     private AudioPlayer _audioPlayer;
-    private SceneController SceneController => _module.LoadController<SceneController>();
     private GameController GameController => _module.LoadController<GameController>();
     private bool IsMax { get; set; }
     private ContactFilter2D _spawnFilter;
@@ -58,11 +56,7 @@ public class Gaming : FSMState
         _waves = 0;
         IsMax = false;
         GameController.SetEnemyCount(0);
-        var loadVersion = ++_sceneLoadVersion;
-        SceneController.LoadScene("Game", () =>
-        {
-            if (_sceneLoadVersion == loadVersion) OnLoaded();
-        });
+        InitializeArena();
     }
 
     public override void OnUpdate()
@@ -88,7 +82,6 @@ public class Gaming : FSMState
     public override void OnExit()
     {
         base.OnExit();
-        _sceneLoadVersion++;
         CoroutineStarter.Stop(_coroutine);
         _coroutine = null;
         _enemyQueue.Clear();
@@ -102,7 +95,7 @@ public class Gaming : FSMState
         _shakeHead = null;
     }
 
-    private void OnLoaded()
+    private void InitializeArena()
     {
         var scene = SceneManager.GetActiveScene();
         if (scene.name != "Game") return;
@@ -113,6 +106,7 @@ public class Gaming : FSMState
             Debug.LogError("Game scene is missing the gameplay camera.");
             return;
         }
+        _module.LoadController<SceneController>().HoldGameplayUntilReveal();
         _audioPlayer = _cinemachineVirtualCamera.GetComponent<AudioPlayer>();
         //加载主角
         _shakeHead = _module.LoadView<SnakeHead>("Snake");

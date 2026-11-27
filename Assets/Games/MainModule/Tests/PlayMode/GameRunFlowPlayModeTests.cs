@@ -31,11 +31,21 @@ public class GameRunFlowPlayModeTests
 
         Time.timeScale = 1f;
         yield return SceneManager.LoadSceneAsync("Main", LoadSceneMode.Single);
-        yield return WaitFor(() => Find<StartPanel>(), "main menu");
+        yield return WaitFor(() =>
+        {
+            var loading = Find<LoadingPanel>();
+            if (loading)
+            {
+                var fade = loading.GetComponentInChildren<RawImage>();
+                var opacity = fade.material.HasProperty("_Opacity") ? fade.material.GetFloat("_Opacity") : fade.color.a;
+                Assert.That(opacity, Is.Zero, "Startup must leave the original background visible.");
+            }
+            return Find<StartPanel>() && !loading;
+        }, "main menu");
         Find<StartPanel>().OnBtnStartClicked();
-        yield return WaitFor(() => Find<GameSettingPanel>(), "game settings");
+        yield return WaitFor(() => Find<GameSettingPanel>() && !Find<LoadingPanel>(), "game settings");
         ModuleManager.GetModule<MainModule>().LoadController<GameController>().SetGameState(GameState.Game);
-        yield return WaitFor(() => Find<GamePanel>() && Find<SnakeHead>(), "first run");
+        yield return WaitFor(() => Find<GamePanel>() && Find<SnakeHead>() && !Find<LoadingPanel>(), "first run");
 
         var hud = Find<GamePanel>();
         var head = Find<SnakeHead>();
@@ -101,7 +111,7 @@ public class GameRunFlowPlayModeTests
         Assert.AreEqual($"存活时间  {timeBeforeBoundary}", Label(result, "TimeText").text);
         Assert.AreEqual(0f, Time.timeScale);
         result.OnBtnRestartClick();
-        yield return WaitFor(() => Find<GamePanel>() && Find<GamePanel>() != hud, "retry");
+        yield return WaitFor(() => Find<GamePanel>() && Find<GamePanel>() != hud && !Find<LoadingPanel>(), "retry");
 
         var retryHud = Find<GamePanel>();
         Assert.AreEqual(1000f, Find<SnakeHead>().Hp);
@@ -117,7 +127,8 @@ public class GameRunFlowPlayModeTests
         Assert.AreEqual("车头生命耗尽", Label(result, "ReasonText").text);
         Assert.AreEqual("存活时间  00:00", Label(result, "TimeText").text);
         result.OnBtnMainMenuClick();
-        yield return WaitFor(() => Find<StartPanel>() && SceneManager.GetActiveScene().name == "Start", "return to menu");
+        yield return WaitFor(() => Find<StartPanel>() && !Find<LoadingPanel>()
+            && SceneManager.GetActiveScene().name == "Start", "return to menu");
         Assert.AreEqual(1f, Time.timeScale);
     }
 

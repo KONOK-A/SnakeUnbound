@@ -1,6 +1,8 @@
 #if UNITY_EDITOR
+using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 using UnityEngine.UI;
 using System.Linq;
 using System.Reflection;
@@ -57,13 +59,25 @@ public class GameAudioWiringTests
             "Rocket launch must retain headroom after Unity import instead of clipping at full scale.");
     }
 
-    [TestCase("Music/02.wav", -22f)]
-    [TestCase("Music/03.wav", -22f)]
-    [TestCase("Cues/挑战失败.mp3", -19f)]
-    public void MusicAndFailureAssetsStayBelowTheirCalibratedRmsCeiling(string file, float ceilingDb)
+    private static readonly (string File, float CeilingDb)[] CalibratedAudio =
     {
+        ("Music/02.wav", -22f),
+        ("Music/03.wav", -22f),
+        ("Cues/挑战失败.mp3", -19f)
+    };
+
+    [UnityTest]
+    public IEnumerator MusicAndFailureAssetsStayBelowTheirCalibratedRmsCeiling(
+        [ValueSource(nameof(CalibratedAudio))] (string file, float ceilingDb) entry)
+    {
+        var (file, ceilingDb) = entry;
         var clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Games/MainModule/Art/Audio/" + file);
         Assert.IsNotNull(clip);
+        if (clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
+        var deadline = Time.realtimeSinceStartupAsDouble + 10d;
+        while (clip.loadState == AudioDataLoadState.Loading && Time.realtimeSinceStartupAsDouble < deadline)
+            yield return null;
+        Assert.AreEqual(AudioDataLoadState.Loaded, clip.loadState, file);
         var samples = new float[clip.samples * clip.channels];
         Assert.IsTrue(clip.GetData(samples, 0));
         double energy = 0;

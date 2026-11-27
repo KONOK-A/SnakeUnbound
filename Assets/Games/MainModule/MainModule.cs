@@ -12,9 +12,6 @@ public class MainModule : Module
     // 是否为基础模块，基础模块不可关闭，如果模块能够关闭，请设置为false
     public override bool BaseModule => false;
 
-    // 默认启动的场景的名称，如果不需要启动场景保持默认即可
-    public override string DefaultStartUpScene => "Start";
-    
     // 当模块启动时触发
     public override void OnStart()
     {

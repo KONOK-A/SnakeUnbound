@@ -1,5 +1,4 @@
 using System;
-using UnityEngine.SceneManagement;
 using XFFSM;
 using XFGameFramework;
 
@@ -15,22 +14,7 @@ public class GameStart : FSMState
         {
             throw new Exception("参数传递异常!");
         }
-        //加载开始场景
-        if (SceneManager.GetActiveScene().name != "Start")
-        {
-            _module.LoadController<SceneController>().LoadScene("Start",() =>
-            {
-                //加载开始游戏界面
-                _startPanel = _module.LoadPanel<StartPanel>();
-            });
-        }
-        else
-        {
-            //加载开始游戏界面
-            _startPanel = _module.LoadPanel<StartPanel>();
-        }
-        
-       
+        _startPanel = _module.LoadPanel<StartPanel>();
     }
 
     public override void OnExit()

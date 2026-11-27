@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using XFABManager;
 using XFFSM;
 using XFGameFramework;
@@ -27,6 +28,9 @@ public class GameController : Controller
     private const string HpAddParamKey = "MainModule.GameSettings.HpAddParam";
     private const float DefaultGenerateParam = 1.3f;
     private const float DefaultHpAddParam = 0.02f;
+    private static readonly string[] StartPrefabs = { nameof(StartPanel) };
+    private static readonly string[] SettingsPrefabs = { nameof(GameSettingPanel) };
+    private static readonly string[] ArenaPrefabs = { "Snake", nameof(GamePanel) };
 
     private double? _runStartedAt;
     private int? _finishedRunSeconds;
@@ -127,8 +131,29 @@ public class GameController : Controller
     /// <param name="state">游戏状态</param>
     public void SetGameState(GameState state)
     {
-        if (state == GameState.GameOver) _finishedRunSeconds ??= RunElapsedSeconds;
+        if (state == GameState.GameOver)
+        {
+            _finishedRunSeconds ??= RunElapsedSeconds;
+            ActivateState(state);
+            return;
+        }
 
+        var (scene, prefabs) = state switch
+        {
+            GameState.Start => ("Start", StartPrefabs),
+            GameState.GameSetting => ("Setting", SettingsPrefabs),
+            GameState.Game => ("Game", ArenaPrefabs),
+            _ => throw new System.ArgumentOutOfRangeException(nameof(state))
+        };
+        var controller = FSMController.GetFSM("GameState");
+        if (controller && controller.GetInt("State") == (int)state && SceneManager.GetActiveScene().name == scene)
+            return;
+
+        Module.LoadController<SceneController>().LoadScene(scene, prefabs, () => ActivateState(state));
+    }
+
+    private void ActivateState(GameState state)
+    {
         FSMController controller = FSMController.GetFSM("GameState");
         if (controller == null)
         {
@@ -143,14 +168,6 @@ public class GameController : Controller
         controller.SetInt("State", (int)state);
     }
     
-    public void Restart()
-    {
-
-        //清空所有数据
-            
-        //重新进入关卡
-        SetGameState(GameState.Game);
-        
-    }
+    public void Restart() => SetGameState(GameState.Game);
 }
     

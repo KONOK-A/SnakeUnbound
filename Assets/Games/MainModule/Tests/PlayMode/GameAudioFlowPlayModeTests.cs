@@ -21,6 +21,7 @@ public class GameAudioFlowPlayModeTests
     private Action mRestoreGameSettings;
     private static AudioSource Music => AudioPlayer.GetAuidoController("Music")?.AudioSource;
     private static bool MusicPlaying => Music && Music.isPlaying && Music.clip;
+    private static bool SceneRevealed => !Object.FindFirstObjectByType<LoadingPanel>();
     [UnityTest]
     public IEnumerator MainStartSettingsGameExitAndReentryUseFrameworkAudio()
     {
@@ -38,7 +39,7 @@ public class GameAudioFlowPlayModeTests
             mRestoreGameSettings = BackupAndClearGameSettings();
             Time.timeScale = 1;
             yield return SceneManager.LoadSceneAsync("Main", LoadSceneMode.Single);
-            yield return WaitUntil(() => Object.FindFirstObjectByType<StartPanel>() && MusicPlaying, "Main -> StartPanel / BGM");
+            yield return WaitUntil(() => Object.FindFirstObjectByType<StartPanel>() && MusicPlaying && SceneRevealed, "Main -> StartPanel / BGM");
             var module = ModuleManager.GetModule<MainModule>();
             Assert.NotNull(module);
             InvokeButton(Object.FindFirstObjectByType<StartPanel>(), "OnBtnSetting");
@@ -49,7 +50,7 @@ public class GameAudioFlowPlayModeTests
             Assert.AreEqual(.35f, module.LoadController<AudioController>().SoundVolume);
             audioSettings.Close();
             InvokeButton(Object.FindFirstObjectByType<StartPanel>(), "OnBtnStartClicked");
-            yield return WaitUntil(() => Object.FindFirstObjectByType<GameSettingPanel>(), "Start -> game settings");
+            yield return WaitUntil(() => Object.FindFirstObjectByType<GameSettingPanel>() && SceneRevealed, "Start -> game settings");
             Assert.IsFalse(MusicPlaying);
 
             for (var round = 0; round < 2; round++)
@@ -72,7 +73,7 @@ public class GameAudioFlowPlayModeTests
                 }
                 InvokeButton(settings, "OnBtnEnterGame");
                 yield return WaitUntil(() => SceneManager.GetActiveScene().name == "Game" &&
-                    Object.FindFirstObjectByType<GamePanel>() && MusicPlaying, "settings -> Gaming / BGM");
+                    Object.FindFirstObjectByType<GamePanel>() && MusicPlaying && SceneRevealed, "settings -> Gaming / BGM");
                 var gameplay = module.LoadController<GameController>();
                 Assert.AreEqual(1f, gameplay.GenerateParam);
                 Assert.AreEqual(150, gameplay.MaxEnemyGenerateCount);
@@ -90,12 +91,12 @@ public class GameAudioFlowPlayModeTests
                     Assert.IsTrue(MusicPlaying, "Native XF music is not paused by Time.timeScale.");
                     InvokeButton(Object.FindFirstObjectByType<PausePanel>(), "OnBtnMenuClick");
                     yield return WaitUntil(() => SceneManager.GetActiveScene().name == "Start" &&
-                        Object.FindFirstObjectByType<StartPanel>() && MusicPlaying, "Gaming -> menu");
+                        Object.FindFirstObjectByType<StartPanel>() && MusicPlaying && SceneRevealed, "Gaming -> menu");
                     Assert.AreNotSame(gameMusic, Music.clip, "Old scene destruction must not stop the replacement menu owner.");
                     yield return null;
                     Assert.IsTrue(MusicPlaying);
                     InvokeButton(Object.FindFirstObjectByType<StartPanel>(), "OnBtnStartClicked");
-                    yield return WaitUntil(() => Object.FindFirstObjectByType<GameSettingPanel>(), "menu -> settings again");
+                    yield return WaitUntil(() => Object.FindFirstObjectByType<GameSettingPanel>() && SceneRevealed, "menu -> settings again");
                 }
                 else
                 {
@@ -232,7 +233,13 @@ public class GameAudioFlowPlayModeTests
             secondPlayer = module.LoadView<MachineGun>("MachineGun");
             player.canAttack = secondPlayer.canAttack = false;
             var target = Object.FindFirstObjectByType<SnakeHead>().transform;
-            enemy = module.LoadView<Enemy_MachineGun>("Enemy_MachineGun", null, 1f, target, false, (Vector2)target.position);
+            // The real wave may already be loading this bundle. Join the same asynchronous request.
+            var request = XFABManager.AssetBundleManager.LoadAssetAsync<GameObject>(module.ProjectName, nameof(Enemy_MachineGun));
+            yield return request;
+            Assert.IsTrue(string.IsNullOrEmpty(request.error), request.error);
+            var enemyPrefab = request.asset as GameObject;
+            Assert.IsNotNull(enemyPrefab);
+            enemy = module.LoadView<Enemy_MachineGun>(enemyPrefab, null, 1f, target, false, (Vector2)target.position);
             enemy.enabled = enemy.fsmController.enabled = false;
             enemy.weapon.canAttack = false;
             enemy.weapon.enabled = true;
@@ -260,7 +267,7 @@ public class GameAudioFlowPlayModeTests
                 if (round == 0)
                 {
                     enemy.Close();
-                    var reused = module.LoadView<Enemy_MachineGun>("Enemy_MachineGun", null, 1f, target, false, (Vector2)target.position);
+                    var reused = module.LoadView<Enemy_MachineGun>(enemyPrefab, null, 1f, target, false, (Vector2)target.position);
                     Assert.AreSame(enemy, reused, "The second shot pass must cover the reused enemy root.");
                     enemy.weapon.enabled = false;
                 }

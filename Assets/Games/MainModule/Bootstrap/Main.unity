@@ -351,6 +351,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b784a72d62644da458c642e39c730346, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  loadingPanel: {fileID: 4537547919809521502, guid: a0d9113d4d6cf234da63775abdefce6a, type: 3}
+  startupBackground: {fileID: 1637325523}
+  settingsInputFont: {fileID: 12800000, guid: 2bea9e7fb64dd574db41ff8248921e16, type: 3}
 --- !u!1 &1637325520
 GameObject:
   m_ObjectHideFlags: 0
