@@ -1,6 +1,4 @@
-using System;
 using System.Globalization;
-using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 using XFGameFramework;
@@ -15,14 +13,16 @@ public class GamePanel : Panel
    private int _seconds;
    private float _timer;
    private SnakeHead _snakeHead;
-   private readonly StringBuilder _stringBuilder = new();
 
    public override void OnLoaded(params object[] param)
    {
       base.OnLoaded(param);
       _seconds = 0;
       _timer = 0;
-      _stringBuilder.Clear();
+      _snakeHead = null;
+      timeText.text = "00:00";
+      segCountText.text = headHpText.text = headSpeedText.text = "—";
+      enemyCountText.text = "0";
    }
 
    public GamePanel SetPlayer(SnakeHead snakeHead)
@@ -35,24 +35,22 @@ public class GamePanel : Panel
    public void Update()
    {
       _timer += Time.deltaTime;
-      if (_timer >= 1)
+      if (_timer >= 1f)
       {
-         _seconds += 1;
-         _stringBuilder.Clear();
-         _stringBuilder.Append("已存活时间: ");
-         _stringBuilder.Append($"{(_seconds / 60).ToString()}分");
-         _stringBuilder.Append($"{(_seconds % 60).ToString()}秒");
-         timeText.text = _stringBuilder.ToString();
-         _timer = 0;
-      }
-      if(_snakeHead != null)
-      {
-         segCountText.text = $"身体长度: {_snakeHead.Segments.Count.ToString()}节";
-         headHpText.text = $"蛇头生命值: {_snakeHead.Hp.ToString(CultureInfo.InvariantCulture)}";
-         headSpeedText.text = $"蛇头速度: {_snakeHead.Speed:F1}";
+         var elapsed = Mathf.FloorToInt(_timer);
+         _timer -= elapsed;
+         _seconds += elapsed;
+         timeText.text = $"{_seconds / 60:00}:{_seconds % 60:00}";
       }
 
-      enemyCountText.text = $"当前场景内敌人数量: {Module.LoadController<GameController>().CurrentEnemyCount.ToString()}";
+      if (_snakeHead != null)
+      {
+         segCountText.text = $"{_snakeHead.Segments.Count} 节";
+         headHpText.text = _snakeHead.Hp.ToString(CultureInfo.InvariantCulture);
+         headSpeedText.text = _snakeHead.Speed.ToString("F1", CultureInfo.InvariantCulture);
+      }
+
+      enemyCountText.text = Module.LoadController<GameController>().CurrentEnemyCount.ToString(CultureInfo.InvariantCulture);
    }
 
    public void OnBtnPauseClicked()
