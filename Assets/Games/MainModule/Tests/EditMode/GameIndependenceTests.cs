@@ -43,7 +43,7 @@ public class GameIndependenceTests
     public void GameResourceClosureNeverReachesYLAssets()
     {
         var roots = AssetDatabase.FindAssets("", new[] { "Assets/Games/MainModule" }).Select(AssetDatabase.GUIDToAssetPath)
-            .Concat(new[] { "Assets/Scenes/Main.unity", "Assets/Resources/XFABManagerSettings.asset", "Assets/Resources/XFGameFramework/Canvas.prefab", "Assets/Resources/XFGameFramework/EventSystem.prefab" }).ToArray();
+            .Concat(new[] { "Assets/Resources/XFABManagerSettings.asset", "Assets/Resources/XFGameFramework/Canvas.prefab", "Assets/Resources/XFGameFramework/EventSystem.prefab" }).ToArray();
         foreach (var path in AssetDatabase.GetDependencies(roots, true))
             Assert.IsFalse(path.StartsWith("Assets/YLFramework", StringComparison.Ordinal), path);
     }

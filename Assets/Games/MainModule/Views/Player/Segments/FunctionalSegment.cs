@@ -1,7 +1,5 @@
-using System;
 using UnityEngine;
 using XFGameFramework.Overlap;
-using Random = UnityEngine.Random;
 
 /// <summary>
 /// 功能性躯体
@@ -15,6 +13,7 @@ public class FunctionalSegment : SnakeBase
         base.OnLoaded(param);
         string equipName = (string)param[0];
         _equip = Module.LoadView<EquipBase>(equipName, sprite);
+        SetEquipmentEnabled(true);
         sprites.Clear();
         sprites.AddRange(GetComponentsInChildren<SpriteRenderer>());
         sprites.ForEach(s =>
@@ -32,20 +31,33 @@ public class FunctionalSegment : SnakeBase
         HeadSegment.CutOffBody(Index);
     }
 
-    public override void OnFallOff()
+    internal override void Detach()
     {
-        base.OnFallOff();
-        for (int i = 0; i < sprite.childCount; i++)
+        base.Detach();
+        SetEquipmentEnabled(false);
+    }
+
+    private void SetEquipmentEnabled(bool enable)
+    {
+        if (!_equip) return;
+        _equip.enabled = enable;
+        if (_equip.TryGetComponent<OverlapBase2D>(out var detector))
         {
-            var child = sprite.GetChild(i);
-            if (child != null)
-            {
-                DestroyImmediate(child.gameObject);
-            }
+            detector.enabled = enable;
+            detector.Results.Clear();
         }
-        //隐藏自己
-        Close();
-        //生成需要生成的道具
+        if (!enable && _equip is Shield shield) shield.collider2d.enabled = false;
+    }
+
+    public override void Close()
+    {
+        if (_equip)
+        {
+            _equip.Close();
+            _equip.transform.SetParent(null);
+        }
+        _equip = null;
+        base.Close();
     }
 
 }

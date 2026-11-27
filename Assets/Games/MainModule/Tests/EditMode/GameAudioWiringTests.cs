@@ -12,9 +12,9 @@ public class GameAudioWiringTests
     [TestCase("Views/Enemy/Enemy_MachineGun/Enemy_MachineGun.prefab", "EnemyWeapon")]
     [TestCase("Views/Enemy/Enemy_ShotGun/Enemy_ShotGun.prefab", "EnemyWeapon")]
     [TestCase("Views/Enemy/Enemy_RocketGun/Enemy_RocketGun.prefab", "EnemyWeapon")]
-    [TestCase("Views/Player/Equip/Weapon/MachineGun/MachineGun.prefab", "PlayerWeapon")]
-    [TestCase("Views/Player/Equip/Weapon/ShotGun/ShotGun.prefab", "PlayerWeapon")]
-    [TestCase("Views/Player/Equip/Weapon/RocketGun/RocketGun.prefab", "PlayerWeapon")]
+    [TestCase("Views/Player/Equipment/Weapons/MachineGun/MachineGun.prefab", "PlayerWeapon")]
+    [TestCase("Views/Player/Equipment/Weapons/ShotGun/ShotGun.prefab", "PlayerWeapon")]
+    [TestCase("Views/Player/Equipment/Weapons/RocketGun/RocketGun.prefab", "PlayerWeapon")]
     [TestCase("Views/Player/Segments/Snake.prefab", "PlayerWeapon")]
     public void RealWeaponPrefabsCacheTheirActualOwnerForSoundAdmission(string relativePath, string expected)
     {
@@ -49,7 +49,7 @@ public class GameAudioWiringTests
     [Test]
     public void CalibratedRocketLaunchKeepsAtLeastOneDecibelOfHeadroom()
     {
-        var clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Games/MainModule/Art/解限蛇音效/火箭发射.mp3");
+        var clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Games/MainModule/Art/Audio/Combat/火箭发射.mp3");
         Assert.IsNotNull(clip);
         var samples = new float[clip.samples * clip.channels];
         Assert.IsTrue(clip.GetData(samples, 0));
@@ -57,12 +57,12 @@ public class GameAudioWiringTests
             "Rocket launch must retain headroom after Unity import instead of clipping at full scale.");
     }
 
-    [TestCase("02.wav", -22f)]
-    [TestCase("03.wav", -22f)]
-    [TestCase("挑战失败.mp3", -19f)]
+    [TestCase("Music/02.wav", -22f)]
+    [TestCase("Music/03.wav", -22f)]
+    [TestCase("Cues/挑战失败.mp3", -19f)]
     public void MusicAndFailureAssetsStayBelowTheirCalibratedRmsCeiling(string file, float ceilingDb)
     {
-        var clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Games/MainModule/Art/解限蛇音效/" + file);
+        var clip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Games/MainModule/Art/Audio/" + file);
         Assert.IsNotNull(clip);
         var samples = new float[clip.samples * clip.channels];
         Assert.IsTrue(clip.GetData(samples, 0));
@@ -75,7 +75,7 @@ public class GameAudioWiringTests
     [Test]
     public void ClickPlayerPrefabUsesXfOneShotGroup()
     {
-        var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Games/MainModule/Art/Prefabs/ClickPlayer.prefab");
+        var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Games/MainModule/Art/Prefabs/Audio/ClickPlayer.prefab");
         Assert.NotNull(prefab, "ClickPlayer.prefab 不存在");
         var player = prefab.GetComponent<AudioPlayer>();
         AssertPlayer(player, "Sound", AudioPlayType.PlayOneShot, false);
@@ -123,7 +123,7 @@ public class GameAudioWiringTests
                         Assert.AreEqual("Sound", player.ControllerName);
                         Assert.AreEqual("Play", onClick.GetPersistentMethodName(i), entry.Path + " -> " + button.name);
                         var source = PrefabUtility.GetCorrespondingObjectFromSource(player);
-                        Assert.AreEqual("Assets/Games/MainModule/Art/Prefabs/ClickPlayer.prefab", AssetDatabase.GetAssetPath(source));
+                        Assert.AreEqual("Assets/Games/MainModule/Art/Prefabs/Audio/ClickPlayer.prefab", AssetDatabase.GetAssetPath(source));
                         using (var serialized = new UnityEditor.SerializedObject(button))
                         {
                             var call = serialized.FindProperty("m_OnClick.m_PersistentCalls.m_Calls").GetArrayElementAtIndex(i);
@@ -142,7 +142,7 @@ public class GameAudioWiringTests
     [Test]
     public void UnusedSpatialTemplateUsesNativeSpatialSource()
     {
-        var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Games/MainModule/Art/Prefabs/3DAudioPlayer.prefab");
+        var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Games/MainModule/Art/Prefabs/Audio/3DAudioPlayer.prefab");
         Assert.NotNull(prefab);
         var player = prefab.GetComponent<AudioPlayer>();
         AssertPlayer(player, "Sound", AudioPlayType.Play, false);

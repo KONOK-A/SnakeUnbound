@@ -23,6 +23,7 @@ public class SnakeHead : SnakeBase
     private const float SpacingResponseDistance = .4f * SettingConst.Interval;
     private const float MaxSpacingAdjustmentFraction = .4f;
     private const float SpacingTolerance = .001f;
+    private const float BoundaryWarningLeadTime = 2.5f;
 
     private readonly SnakePath _path = new();
     private float _angle;
@@ -31,7 +32,8 @@ public class SnakeHead : SnakeBase
     private float _inputY;
     private float _steering;
     public List<SnakeBase> Segments { get; private set; }
-    private bool _isTouchWall;
+    private Collider2D _playArea;
+    private bool _runEnded;
     private float _timer;
 
     public List<Transform> SegmentsTrans => Segments.Select(seg => seg.transform).ToList();
@@ -43,6 +45,7 @@ public class SnakeHead : SnakeBase
     #region 属性
 
     public bool InputDisable { get; set; }
+    internal bool IsApproachingBoundary { get; private set; }
     public float Speed => speed * _multiplier;
     private GameController GameController => Module.LoadController<GameController>();
 
@@ -58,7 +61,9 @@ public class SnakeHead : SnakeBase
         _angle = 0;
         _multiplier = 1;
         _inputX = _inputY = _steering = 0;
-        _isTouchWall = false;
+        _playArea = null;
+        _runEnded = false;
+        IsApproachingBoundary = false;
         _timer = 0;
         _path.Clear();
         Segments ??= new List<SnakeBase>();
@@ -89,7 +94,7 @@ public class SnakeHead : SnakeBase
 
     internal bool TryHeal(float amount)
     {
-        if (Hp <= 0f || Hp >= hp || !(amount > 0f))
+        if (_runEnded || Hp <= 0f || Hp >= hp || !(amount > 0f))
         {
             return false;
         }
@@ -100,11 +105,7 @@ public class SnakeHead : SnakeBase
 
     private void FixedUpdate()
     {
-        if (_isTouchWall)
-        {
-            rigidBody.linearVelocity = Vector2.zero;
-            return;
-        }
+        if (_runEnded) return;
 
         var position = rigidBody.position;
         var direction = Direction;
@@ -113,27 +114,37 @@ public class SnakeHead : SnakeBase
 
         // All cars and the head advance in the same physics step.
         // Predict just that step for alignment and record only the actual position next tick.
-        var step = rigidBody.linearVelocity * Time.fixedDeltaTime;
+        var velocity = rigidBody.linearVelocity;
+        var step = velocity * Time.fixedDeltaTime;
+        if (_playArea)
+        {
+            var bounds = BodyColliderBounds;
+            if (!FitsInPlayArea(bounds, step))
+            {
+                FinishRun(GameEndReason.ArenaBoundary);
+                return;
+            }
+            IsApproachingBoundary = !FitsInPlayArea(bounds, velocity * BoundaryWarningLeadTime);
+        }
+
         FollowBody(position, direction, step);
+    }
+
+    internal void SetPlayArea(Collider2D playArea) => _playArea = playArea;
+
+    private bool FitsInPlayArea(Bounds bounds, Vector2 step)
+    {
+        var min = (Vector2)bounds.min + step;
+        var max = (Vector2)bounds.max + step;
+        return _playArea.ContainsCorners(min, max);
     }
 
     private void OnCollisionEnter2D(Collision2D other)
     {
         if (other.collider.gameObject.CompareTag("CanNotTouch"))
         {
-            _isTouchWall = true;
-            foreach (var segment in Segments)
-            {
-                segment.rigidBody.linearVelocity = Vector2.zero;
-            }
-            //游戏结束
-            GameController.SetGameState(GameState.GameOver);
+            FinishRun(GameEndReason.ObstacleCollision);
         }
-    }
-
-    private void OnCollisionExit2D(Collision2D other)
-    {
-        _isTouchWall = false;
     }
 
     #endregion
@@ -241,18 +252,23 @@ public class SnakeHead : SnakeBase
         //脱离死亡节点之后的所有节点
         for (int i = index; i < Segments.Count; i++)
         {
-            var seg = Segments[i];
-            seg.Index = 0;
-            seg.rigidBody.linearVelocity = Vector2.zero;
-            TimerManager.DelayInvoke(seg.gameObject, seg.OnFallOff, 0.5f);
+            Segments[i].Detach();
         }
         
         Segments.RemoveRange(index, Segments.Count - index);
     }
 
-    protected override void OnDead()
+    protected override void OnDead() => FinishRun(GameEndReason.HeadHealthDepleted);
+
+    private void FinishRun(GameEndReason reason)
     {
-        //头部死亡游戏结束
-        GameController.SetGameState(GameState.GameOver);
+        if (_runEnded) return;
+
+        _runEnded = true;
+        foreach (var segment in Segments)
+        {
+            segment.rigidBody.linearVelocity = Vector2.zero;
+        }
+        GameController.FinishRun(reason);
     }
 }

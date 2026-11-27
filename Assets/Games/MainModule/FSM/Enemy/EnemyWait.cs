@@ -13,9 +13,7 @@ public class EnemyWait : FSMState
         if (_enemy == null)
             throw new Exception("获取Enemy组件失败!");
         _timer = 0;
-        controller.SetBool("Wait",true);
-        _enemy.rigidBody.linearVelocity = Vector2.zero;
-        
+        controller.SetBool("Wait", true);
     }
 
     public override void OnUpdate()
@@ -24,7 +22,13 @@ public class EnemyWait : FSMState
         _timer += Time.deltaTime;
         if (_timer >= _enemy.waitTime)
         {
-            controller.SetBool("Wait",false);
+            controller.SetBool("Wait", false);
         }
+    }
+
+    public override void OnFixedUpdate()
+    {
+        base.OnFixedUpdate();
+        _enemy.MoveForCombat(_enemy.AttackTarget.IsCombatHitbox());
     }
 }

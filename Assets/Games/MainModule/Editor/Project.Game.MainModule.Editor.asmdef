@@ -1,0 +1,6 @@
+{
+    "name": "Project.Game.MainModule.Editor",
+    "includePlatforms": [
+        "Editor"
+    ]
+}

@@ -1,5 +1,4 @@
 using UnityEngine;
-using XFGameFramework;
 
 /// <summary>
 /// 普通躯体
@@ -27,11 +26,4 @@ public class NormalSegment : SnakeBase
         
     }
 
-    public override void OnFallOff()
-    {
-        base.OnFallOff();
-        //隐藏自己
-        Close();
-        //生成需要生成的道具
-    }
 }

@@ -15,8 +15,8 @@ SpriteAtlas:
       compressionQuality: 0
       maxTextureSize: 0
       textureCompression: 0
-      filterMode: 1
-      generateMipMaps: 0
+      filterMode: 2
+      generateMipMaps: 1
       readable: 0
       crunchedCompression: 0
       sRGB: 1
@@ -36,7 +36,7 @@ SpriteAtlas:
       m_ForceMaximumCompressionQuality_BC6H_BC7: 0
     packingSettings:
       serializedVersion: 2
-      padding: 2
+      padding: 16
       blockOffset: 1
       allowAlphaSplitting: 0
       enableRotation: 0

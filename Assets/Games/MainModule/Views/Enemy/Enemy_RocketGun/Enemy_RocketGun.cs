@@ -4,6 +4,9 @@ using UnityEngine;
 
 public class Enemy_RocketGun : EnemyBase
 {
+    internal override float PreferredRangeRatio => .8f;
+    internal override float AttackStrafeFactor => .2f;
+
     public override void OnDead()
     {
         base.OnDead();

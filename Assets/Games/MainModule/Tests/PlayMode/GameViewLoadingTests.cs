@@ -7,6 +7,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using XFGameFramework;
+using XFGameFramework.Overlap;
 
 public class GameViewLoadingTests
 {
@@ -223,6 +224,109 @@ public class GameViewLoadingTests
         {
             Assert.That(oldCars[index].gameObject.activeSelf, Is.False);
         }
+    }
+
+    [UnityTest]
+    public IEnumerator DetachedCarsStopFiringAndBlockingAndWaitForUnpausedTime()
+    {
+        var snake = LoadMovementSnake();
+        snake.Grow(SegmentType.Functional, "PlayerShield");
+        var shieldCar = snake.Segments[1];
+        instances.Add(shieldCar.gameObject);
+        snake.Grow(SegmentType.Functional, "MachineGun");
+        var gunCar = snake.Segments[1];
+        instances.Add(gunCar.gameObject);
+        var shield = shieldCar.GetComponentInChildren<PlayerShield>();
+        var gun = gunCar.GetComponentInChildren<MachineGun>();
+        var enemy = module.LoadView<Enemy_MachineGun>(null, 1f, snake.transform, EnemyDrop.None,
+            snake.rigidBody.position + Vector2.right * 3f);
+        instances.Add(enemy.gameObject);
+        enemy.fsmController.enabled = false;
+
+        var savedSimulation = Physics2D.simulationMode;
+        var savedTimeScale = Time.timeScale;
+        try
+        {
+            Time.timeScale = 1f;
+            Physics2D.simulationMode = SimulationMode2D.Script;
+            for (var i = 0; i < 15; i++) SimulateSnake(snake, 0, 0);
+            Assert.IsTrue(gunCar.GetComponent<Collider2D>().enabled);
+            Assert.IsTrue(shield.collider2d.enabled);
+            Assert.IsTrue(gun.isActiveAndEnabled);
+
+            var enemyGun = enemy.weapon;
+            var hits = enemyGun.GetComponent<OverlapBase2D>();
+            hits.Running = false;
+            hits.Results.Clear();
+            hits.Results.Add(new OverlapHit<Collider2D> { collider = shield.collider2d });
+            enemyGun.currentEnemy = shield.transform;
+            enemyGun.enabled = true;
+            enemyGun.SetCanAttack(true).Init();
+
+            snake.CutOffBody(1);
+            Assert.That(snake.Segments, Is.EqualTo(new[] { snake }));
+            Assert.IsTrue(gunCar.gameObject.activeSelf && shieldCar.gameObject.activeSelf, "Keep the debris visible until its effect.");
+            Assert.IsFalse(gunCar.GetComponent<Collider2D>().enabled);
+            Assert.IsFalse(shieldCar.GetComponent<Collider2D>().enabled);
+            Assert.IsFalse(shield.collider2d.enabled);
+            Assert.IsFalse(gun.isActiveAndEnabled);
+            var detachedHealth = shieldCar.Hp;
+            shieldCar.OnDamage(10f);
+            Assert.AreEqual(detachedHealth, shieldCar.Hp);
+
+            Time.timeScale = 0f;
+            yield return new WaitForSecondsRealtime(.6f);
+            Assert.IsTrue(gunCar.gameObject.activeSelf && shieldCar.gameObject.activeSelf, "The debris delay must freeze while paused.");
+
+            Time.timeScale = 1f;
+            yield return null;
+            yield return null;
+            Assert.IsTrue(enemyGun.currentEnemy == null, "A cached shield collider must not remain a valid target after detachment.");
+            yield return new WaitForSeconds(.55f);
+            Assert.IsFalse(gunCar.gameObject.activeSelf || shieldCar.gameObject.activeSelf);
+
+            foreach (var asset in new[] { "PlayerShield", "MachineGun" })
+            {
+                snake.Grow(SegmentType.Functional, asset);
+                var newCar = snake.Segments[1];
+                if (!instances.Contains(newCar.gameObject)) instances.Add(newCar.gameObject);
+                Assert.That(newCar.Hp, Is.EqualTo(newCar.hp));
+                Assert.IsTrue(newCar.GetComponentInChildren<EquipBase>().isActiveAndEnabled);
+            }
+            Assert.IsTrue(snake.Segments[2].GetComponentInChildren<PlayerShield>().collider2d.enabled);
+        }
+        finally
+        {
+            Time.timeScale = savedTimeScale;
+            Physics2D.simulationMode = savedSimulation;
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator ReusedShieldEnemyReturnsWithFullChargeAndAnActiveHitbox()
+    {
+        var snake = LoadMovementSnake();
+        var spawn = snake.rigidBody.position + Vector2.right * 10f;
+        var enemy = module.LoadView<Enemy_Shield>(null, 1f, snake.transform, EnemyDrop.None, spawn);
+        instances.Add(enemy.gameObject);
+        var shield = enemy.GetComponentInChildren<EnemyShield>();
+        yield return null;
+        Assert.IsTrue(shield.collider2d.enabled);
+        shield.OnResumeDamage(shield.maxAbsorbDamage);
+        Assert.IsFalse(shield.collider2d.enabled);
+        module.LoadController<GameController>().AddEnemyCount();
+        enemy.OnDamage(enemy.Hp);
+        Assert.IsFalse(enemy.gameObject.activeSelf);
+
+        var reused = module.LoadView<Enemy_Shield>(null, 1f, snake.transform, EnemyDrop.None, spawn);
+        if (reused != enemy) instances.Add(reused.gameObject);
+        Assert.AreSame(enemy, reused);
+        Assert.IsTrue(shield.spriteRenderer.enabled);
+        Assert.IsTrue(shield.collider2d.enabled);
+        shield.OnResumeDamage(shield.maxAbsorbDamage - 1f);
+        Assert.IsTrue(shield.collider2d.enabled);
+        shield.OnResumeDamage(1f);
+        Assert.IsFalse(shield.collider2d.enabled);
     }
 
     [UnityTest]

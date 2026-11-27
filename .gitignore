@@ -25,6 +25,8 @@ sysinfo.txt
 crashlytics-build.properties
 
 # IDE and local tools.
+/.vscode/
+/.serena/
 .vs/
 .idea/
 *.csproj

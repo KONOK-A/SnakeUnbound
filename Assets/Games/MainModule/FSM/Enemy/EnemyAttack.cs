@@ -1,7 +1,4 @@
 using System;
-using System.Collections;
-using System.Collections.Generic;
-using UnityEngine;
 using XFFSM;
 
 public class EnemyAttack : FSMState
@@ -14,8 +11,13 @@ public class EnemyAttack : FSMState
         _enemy = transform.GetComponent<EnemyBase>();
         if (_enemy == null)
             throw new Exception("获取Enemy组件失败!");
-        _enemy.rigidBody.linearVelocity = Vector2.zero;
-        _enemy.weapon.SetCanAttack(true).Init();
+        _enemy.weapon.SetCanAttack(true);
+    }
+
+    public override void OnFixedUpdate()
+    {
+        base.OnFixedUpdate();
+        _enemy.MoveForCombat(attacking: true);
     }
 
     public override void OnExit()
