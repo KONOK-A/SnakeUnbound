@@ -9,6 +9,8 @@ public class SettingPanel : Panel
     private Slider sliderSound;
     [SerializeField]
     private Slider sliderMusic;
+    [SerializeField] private Text soundVolumePercent;
+    [SerializeField] private Text musicVolumePercent;
     [SerializeField] private GameObject displayControls;
     [SerializeField] private Dropdown displayMode;
     [SerializeField] private DisplayChoiceDropdown windowSize;
@@ -34,6 +36,8 @@ public class SettingPanel : Panel
         // 初始化只反映有效音量，不触发回调改写既有静音偏好。
         sliderSound.SetValueWithoutNotify(AudioPlayer.GetAuidoController(global::AudioController.SoundName).Mute ? 0 : audio.SoundVolume);
         sliderMusic.SetValueWithoutNotify(AudioPlayer.GetAuidoController(global::AudioController.MusicName).Mute ? 0 : audio.MusicVolume);
+        soundVolumePercent.text = FormatVolumePercent(sliderSound.value);
+        musicVolumePercent.text = FormatVolumePercent(sliderMusic.value);
 
         displayControls.SetActive(DisplayController.IsSupported);
         if (!DisplayController.IsSupported) return;
@@ -96,14 +100,19 @@ public class SettingPanel : Panel
 
     private static string FormatSize(Vector2Int size) => $"{size.x} × {size.y}";
 
+    private static string FormatVolumePercent(float value) => $"{Mathf.RoundToInt(value * 100f)}%";
+
     public void OnSliderSoundValueChange(float v)
     {
         AudioController.SoundVolume = v;
         AudioPlayer.GetAuidoController(global::AudioController.SoundName).Mute = v <= 0;
+        soundVolumePercent.text = FormatVolumePercent(v);
     }
+
     public void OnSliderMusicValueChange(float v)
     {
         AudioController.MusicVolume = v;
         AudioPlayer.GetAuidoController(global::AudioController.MusicName).Mute = v <= 0;
+        musicVolumePercent.text = FormatVolumePercent(v);
     }
 }

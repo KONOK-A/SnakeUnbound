@@ -350,9 +350,9 @@ public class GameAudioControllerTests
         }
     }
 
-    [TestCase("Sound", "sliderSound")]
-    [TestCase("Music", "sliderMusic")]
-    public void VolumeSliderCanRecoverPersistedMuteWithoutChangingItOnPanelLoad(string channel, string field)
+    [TestCase("Sound", "sliderSound", "soundVolumePercent")]
+    [TestCase("Music", "sliderMusic", "musicVolumePercent")]
+    public void VolumeSliderCanRecoverPersistedMuteWithoutChangingItOnPanelLoad(string channel, string sliderField, string percentField)
     {
         PlayerPrefs.SetFloat("AudioConfigVolume:" + channel, .161909044f);
         PlayerPrefs.SetInt("AudioConfigMute:" + channel, 1);
@@ -362,13 +362,17 @@ public class GameAudioControllerTests
         {
             panel = module.LoadPanel<SettingPanel>();
             Assert.IsNotNull(panel);
-            var slider = (Slider)typeof(SettingPanel).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(panel);
+            var slider = (Slider)typeof(SettingPanel).GetField(sliderField, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(panel);
+            var percent = (Text)typeof(SettingPanel).GetField(percentField, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(panel);
+            Assert.IsNotNull(percent);
             var native = XFAudio.GetAuidoController(channel);
             Assert.AreEqual(.161909044f, native.Volume, "Opening settings must preserve the stored volume.");
             Assert.IsTrue(native.Mute, "Opening settings is not an unmute gesture.");
             Assert.AreEqual(0, slider.value, "A muted category must not display a misleading positive audible volume.");
+            Assert.AreEqual("0%", percent.text);
             slider.value = .5f;
             Assert.AreEqual(.5f, native.Volume);
+            Assert.AreEqual("50%", percent.text);
             Assert.IsFalse(native.Mute, "An explicit positive slider change must recover audible output.");
             Assert.IsFalse(native.AudioSource.mute);
             if (channel == "Sound")
@@ -380,9 +384,11 @@ public class GameAudioControllerTests
             slider.value = 0;
             Assert.AreEqual(0, native.Volume);
             Assert.IsTrue(native.Mute);
+            Assert.AreEqual("0%", percent.text);
             slider.value = .25f;
             Assert.IsFalse(native.Mute);
             Assert.AreEqual(.25f, native.Volume);
+            Assert.AreEqual("25%", percent.text);
         }
         finally
         {
