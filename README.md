@@ -1,6 +1,6 @@
 # SnakeUnbound（解限蛇）
 
-《解限蛇》1.0.0 由 2024 CiGA Game Jam 参赛作品优化而来。 [活动公告](https://www.ciga.me/blog/48-2024-ciga-game-jam)
+《解限蛇》由 2024 CiGA Game Jam 参赛作品优化而来。 [活动公告](https://www.ciga.me/blog/48-2024-ciga-game-jam)
 
 ![解限蛇主菜单，装甲蛇车在金色沙尘中穿行](Media/Screenshots/title-screen.png)
 

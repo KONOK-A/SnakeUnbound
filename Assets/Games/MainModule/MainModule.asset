@@ -87,7 +87,7 @@ MonoBehaviour:
     bundlePackgeType: 1
   dependenceProject: []
   suffix: .unity3d
-  version: 1.0.0
+  version: 1.0.1
   isClearFolders: 1
   isCopyToStreamingAssets: 1
   isCompressedIntoZip: 0

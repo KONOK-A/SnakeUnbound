@@ -9,9 +9,9 @@ TrueTypeFontImporter:
   characterSpacing: 0
   characterPadding: 1
   includeFontData: 1
-  fontName: RTWS YueRoundedGothic G0v1
+  fontName: Resource Han Rounded CN Normal
   fontNames:
-  - RTWS YueRoundedGothic G0v1
+  - Resource Han Rounded CN Normal
   fallbackFontReferences: []
   customCharacters: 
   fontRenderingMode: 0
