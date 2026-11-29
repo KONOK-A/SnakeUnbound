@@ -42,7 +42,7 @@ public class GameAudioWiringTests
         ("Assets/Games/MainModule/UI/StartPanel/StartPanel.prefab", 4),
         ("Assets/Games/MainModule/UI/PausePanel/PausePanel.prefab", 4),
         ("Assets/Games/MainModule/UI/GameOverPanel/GameOverPanel.prefab", 2),
-        ("Assets/Games/MainModule/UI/GameSettingPanel/GameSettingPanel.prefab", 2),
+        ("Assets/Games/MainModule/UI/GameSettingPanel/GameSettingPanel.prefab", 7),
         ("Assets/Games/MainModule/UI/Description/Description.prefab", 1),
         ("Assets/Games/MainModule/UI/GamePanel/GamePanel.prefab", 1),
         ("Assets/Games/MainModule/UI/SettingPanel/SettingPanel.prefab", 1)

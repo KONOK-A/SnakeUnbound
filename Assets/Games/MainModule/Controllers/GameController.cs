@@ -25,14 +25,11 @@ public class GameController : Controller
     internal const string SceneTravelLayer = "Scene Travel";
     private const string SceneFlowAssetName = "GameSceneFlow";
     internal const string StateMachineAssetName = "GameStateManager";
+    private const string DifficultyKey = "MainModule.GameSettings.Difficulty";
     private const string GenerateParamKey = "MainModule.GameSettings.GenerateParam";
     private const string MaxEnemyGenerateCountKey = "MainModule.GameSettings.MaxEnemyGenerateCount";
     private const string MaxEnemyCountKey = "MainModule.GameSettings.MaxEnemyCount";
     private const string HpAddParamKey = "MainModule.GameSettings.HpAddParam";
-    private const float DefaultGenerateParam = 1.3f;
-    private const float DefaultHpAddParam = 0.02f;
-    private const int DefaultWaveLimit = 180;
-    private const int DefaultEnemyLimit = 200;
     private static readonly string[] StartPrefabs = { nameof(StartPanel) };
     private static readonly string[] SettingsPrefabs = { nameof(GameSettingPanel) };
     private static readonly string[] ArenaPrefabs = { "Snake", nameof(GamePanel) };
@@ -77,19 +74,14 @@ public class GameController : Controller
     }
     public bool IsEnemyFull => CurrentEnemyCount >= MaxEnemyCount;
     public int CurrentEnemyCount => GetGameModel().CurrentEnemies;
-    public int MaxEnemyCount => GetGameModel().MaxEnemyCount;
-    public int MaxEnemyGenerateCount => GetGameModel().MaxEnemyGenerateCount;
-    public float GenerateParam => GetGameModel().GenerateParam;
-    public float HpAddParam => GetGameModel().HpAddParam;
-    internal bool UsesStandardSettings
-    {
-        get
-        {
-            var settings = GetGameModel();
-            return settings.GenerateParam == DefaultGenerateParam && settings.HpAddParam == DefaultHpAddParam
-                && settings.MaxEnemyGenerateCount == DefaultWaveLimit && settings.MaxEnemyCount == DefaultEnemyLimit;
-        }
-    }
+    public int MaxEnemyCount => GetGameModel().Settings.MaxEnemyCount;
+    public int MaxEnemyGenerateCount => GetGameModel().Settings.MaxEnemyGenerateCount;
+    public float GenerateParam => GetGameModel().Settings.GenerateParam;
+    public float HpAddParam => GetGameModel().Settings.HpAddParam;
+    internal GameDifficulty SelectedDifficulty => GetGameModel().Difficulty;
+    internal DifficultySettings CustomSettings => GetGameModel().CustomSettings;
+    internal bool UsesStandardSettings => GetGameModel().Settings.IsStandard;
+    internal bool UsesTunedOpening => SelectedDifficulty is GameDifficulty.Easy or GameDifficulty.Hard || UsesStandardSettings;
 
     public void AddEnemyCount()
     {
@@ -103,41 +95,75 @@ public class GameController : Controller
 
     public void SetMaxEnemyCount(int count)
     {
-        GetGameModel().MaxEnemyCount = Mathf.Clamp(count, 150, 300);
+        var settings = GetGameModel().Settings;
+        settings.MaxEnemyCount = count;
+        ApplyDifficulty(GameDifficulty.Custom, settings);
     }
 
     public void SetMaxEnemyGenerateCount(int count)
     {
-        GetGameModel().MaxEnemyGenerateCount = Mathf.Clamp(count, 150, 240);
+        var settings = GetGameModel().Settings;
+        settings.MaxEnemyGenerateCount = count;
+        ApplyDifficulty(GameDifficulty.Custom, settings);
     }
+
     public void SetGenerateParam(float value)
     {
-        GetGameModel().GenerateParam = float.IsNaN(value) || float.IsInfinity(value)
-            ? DefaultGenerateParam
-            : Mathf.Clamp(value, 1f, 2f);
+        var settings = GetGameModel().Settings;
+        settings.GenerateParam = value;
+        ApplyDifficulty(GameDifficulty.Custom, settings);
     }
+
     public void SetHpAddParam(float value)
     {
-        GetGameModel().HpAddParam = float.IsNaN(value) || float.IsInfinity(value)
-            ? DefaultHpAddParam
-            : Mathf.Clamp(value, 0.01f, 0.05f);
+        var settings = GetGameModel().Settings;
+        settings.HpAddParam = value;
+        ApplyDifficulty(GameDifficulty.Custom, settings);
+    }
+
+    internal void ApplyDifficulty(GameDifficulty difficulty, DifficultySettings customSettings)
+    {
+        var model = GetGameModel();
+        model.Difficulty = difficulty;
+        if (difficulty == GameDifficulty.Custom)
+        {
+            model.CustomSettings = customSettings.Normalized();
+            model.Settings = model.CustomSettings;
+        }
+        else
+        {
+            model.Settings = DifficultySettings.ForPreset(difficulty);
+        }
     }
 
     public void LoadGameSettings()
     {
-        SetGenerateParam(PlayerPrefs.GetFloat(GenerateParamKey, DefaultGenerateParam));
-        SetMaxEnemyGenerateCount(PlayerPrefs.GetInt(MaxEnemyGenerateCountKey, DefaultWaveLimit));
-        SetMaxEnemyCount(PlayerPrefs.GetInt(MaxEnemyCountKey, DefaultEnemyLimit));
-        SetHpAddParam(PlayerPrefs.GetFloat(HpAddParamKey, DefaultHpAddParam));
+        var defaults = DifficultySettings.Standard;
+        var customSettings = new DifficultySettings(
+            PlayerPrefs.GetFloat(GenerateParamKey, defaults.GenerateParam),
+            PlayerPrefs.GetInt(MaxEnemyGenerateCountKey, defaults.MaxEnemyGenerateCount),
+            PlayerPrefs.GetInt(MaxEnemyCountKey, defaults.MaxEnemyCount),
+            PlayerPrefs.GetFloat(HpAddParamKey, defaults.HpAddParam)).Normalized();
+        GetGameModel().CustomSettings = customSettings;
+
+        // Older saves only recorded the four numbers. Retain non-default settings as Custom.
+        var fallback = customSettings.IsStandard ? GameDifficulty.Normal : GameDifficulty.Custom;
+        var stored = (GameDifficulty)PlayerPrefs.GetInt(DifficultyKey, (int)fallback);
+        ApplyDifficulty(System.Enum.IsDefined(typeof(GameDifficulty), stored) ? stored : fallback, customSettings);
     }
 
     public void SaveGameSettings()
     {
         var model = GetGameModel();
-        PlayerPrefs.SetFloat(GenerateParamKey, model.GenerateParam);
-        PlayerPrefs.SetInt(MaxEnemyGenerateCountKey, model.MaxEnemyGenerateCount);
-        PlayerPrefs.SetInt(MaxEnemyCountKey, model.MaxEnemyCount);
-        PlayerPrefs.SetFloat(HpAddParamKey, model.HpAddParam);
+        PlayerPrefs.SetInt(DifficultyKey, (int)model.Difficulty);
+        if (model.Difficulty == GameDifficulty.Custom)
+        {
+            var settings = model.CustomSettings;
+            PlayerPrefs.SetFloat(GenerateParamKey, settings.GenerateParam);
+            PlayerPrefs.SetInt(MaxEnemyGenerateCountKey, settings.MaxEnemyGenerateCount);
+            PlayerPrefs.SetInt(MaxEnemyCountKey, settings.MaxEnemyCount);
+            PlayerPrefs.SetFloat(HpAddParamKey, settings.HpAddParam);
+        }
         PlayerPrefs.Save();
     }
 

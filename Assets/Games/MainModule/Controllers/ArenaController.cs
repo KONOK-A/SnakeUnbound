@@ -159,11 +159,11 @@ public sealed class ArenaController : Controller
         if (_firstCappedWave == 0 && count == _game.MaxEnemyGenerateCount) _firstCappedWave = _waves;
         var intervalWave = _firstCappedWave == 0 ? _waves : _firstCappedWave;
         var waveDuration = SettingConst.GenerateEnemyTime + 3f * intervalWave;
-        var standard = _game.UsesStandardSettings;
-        if (standard) waveDuration -= Mathf.Max(0f, 7f - 2f * _waves);
+        var useTunedOpening = _game.UsesTunedOpening;
+        if (useTunedOpening) waveDuration -= Mathf.Max(0f, 7f - 2f * _waves);
         _nextWaveAt = Time.timeAsDouble + waveDuration;
-        _opening = standard ? Mathf.Clamp01((13 - _waves) / 9f) : 0f;
-        var combatProgress = standard ? Mathf.InverseLerp(8f, 17f, _waves) : 1f;
+        _opening = useTunedOpening ? Mathf.Clamp01((13 - _waves) / 9f) : 0f;
+        var combatProgress = useTunedOpening ? Mathf.InverseLerp(8f, 17f, _waves) : 1f;
         _enemyHullMultiplier = Mathf.Lerp(.6f, 1f, combatProgress);
         if (_head) _head.CarriageBlastDamageScale = Mathf.Lerp(.4f, 1f, combatProgress);
         _nextSpawnAt = 0d;

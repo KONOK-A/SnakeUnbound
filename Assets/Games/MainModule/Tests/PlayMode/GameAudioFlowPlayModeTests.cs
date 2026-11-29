@@ -56,9 +56,19 @@ public class GameAudioFlowPlayModeTests
             for (var round = 0; round < 2; round++)
             {
                 var settings = Object.FindFirstObjectByType<GameSettingPanel>();
+                var fields = new[] { settings.generateParamInputField, settings.maxEnemyGenerateCountInputField,
+                    settings.maxEnemyCountInputField, settings.hpAddParamInputField };
+                if (round == 0)
+                {
+                    Assert.IsTrue(fields.All(field => !field.gameObject.activeInHierarchy),
+                        "The default difficulty screen should open with the presets.");
+                    InvokeButton(settings, "OnSelectCustom");
+                }
+
                 Assert.IsTrue(settings.btnEnterGame.interactable);
-                var displayed = new[] { settings.generateParamInputField.text, settings.maxEnemyGenerateCountInputField.text,
-                    settings.maxEnemyCountInputField.text, settings.hpAddParamInputField.text };
+                Assert.IsTrue(fields.All(field => field.gameObject.activeInHierarchy),
+                    "Selecting Custom and returning after a Custom run should both show its form.");
+                var displayed = fields.Select(field => field.text).ToArray();
                 if (round == 0)
                 {
                     CollectionAssert.AreEqual(new[] { "1.3", "180", "200", "0.02" }, displayed);
@@ -79,6 +89,7 @@ public class GameAudioFlowPlayModeTests
                 Assert.AreEqual(150, gameplay.MaxEnemyGenerateCount);
                 Assert.AreEqual(150, gameplay.MaxEnemyCount);
                 Assert.AreEqual(0.01f, gameplay.HpAddParam);
+                Assert.AreEqual(3, PlayerPrefs.GetInt("MainModule.GameSettings.Difficulty", -1));
                 Assert.NotNull(GameObject.Find("Virtual Camera").GetComponent<AudioPlayer>());
                 var gameMusic = Music.clip;
                 yield return VerifyOverlapQueriesAdvance();
@@ -162,7 +173,7 @@ public class GameAudioFlowPlayModeTests
         const string prefix = "MainModule.GameSettings.";
         var floats = new[] { prefix + "GenerateParam", prefix + "HpAddParam" }
             .ToDictionary(key => key, key => PlayerPrefs.HasKey(key) ? PlayerPrefs.GetFloat(key) : (float?)null);
-        var ints = new[] { prefix + "MaxEnemyGenerateCount", prefix + "MaxEnemyCount" }
+        var ints = new[] { prefix + "MaxEnemyGenerateCount", prefix + "MaxEnemyCount", prefix + "Difficulty" }
             .ToDictionary(key => key, key => PlayerPrefs.HasKey(key) ? PlayerPrefs.GetInt(key) : (int?)null);
         foreach (var key in floats.Keys.Concat(ints.Keys))
             PlayerPrefs.DeleteKey(key);
