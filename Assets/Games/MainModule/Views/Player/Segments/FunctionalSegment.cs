@@ -43,7 +43,7 @@ public class FunctionalSegment : SnakeBase
         _equip.enabled = enable;
         if (_equip.TryGetComponent<OverlapBase2D>(out var detector))
         {
-            detector.enabled = enable;
+            detector.enabled = enable && _equip is not WeaponBase { UsesScheduledTargetScan: true };
             detector.Results.Clear();
         }
         if (!enable && _equip is Shield shield) shield.collider2d.enabled = false;

@@ -123,6 +123,10 @@ public class GameAudioFlowPlayModeTests
                     Assert.IsTrue(sound.AudioSource.isPlaying, "Failure feedback must bypass the saturated combat pool.");
                     Assert.IsTrue(records.Cast<object>().Except(before).Any(record =>
                         ReferenceEquals(record.GetType().GetField("clip").GetValue(record), cue)), "Real GameOver must submit the actual failure clip.");
+                    InvokeButton(Object.FindFirstObjectByType<GameOverPanel>(), "OnBtnMainMenuClick");
+                    yield return WaitUntil(() => SceneManager.GetActiveScene().name == "Start"
+                        && Object.FindFirstObjectByType<StartPanel>() && MusicPlaying && SceneRevealed, "game over -> menu / BGM");
+                    Assert.AreNotSame(gameMusic, Music.clip, "The menu must resume its own music after game over.");
                 }
             }
         }
@@ -181,18 +185,25 @@ public class GameAudioFlowPlayModeTests
 
     private static IEnumerator VerifyOverlapQueriesAdvance()
     {
-        var deadline = Time.realtimeSinceStartup + 10;
-        OverlapBase2D[] overlaps;
-        do
+        var head = Object.FindFirstObjectByType<HeadGun>();
+        Assert.IsNotNull(head);
+        var circle = head.GetComponent<OverlapCircle2D>();
+        Assert.IsNotNull(circle);
+        Assert.IsFalse(circle.enabled, "The player weapon schedules its authored circle query itself.");
+        var inRange = new GameObject("Player weapon target probe");
+        try
         {
-            overlaps = Object.FindObjectsByType<OverlapBase2D>(FindObjectsInactive.Include, FindObjectsSortMode.None)
-                .Where(x => x && x.isActiveAndEnabled).ToArray();
-            if (overlaps.Length == 0) yield return null;
-        } while (overlaps.Length == 0 && Time.realtimeSinceStartup < deadline);
-        Assert.IsNotEmpty(overlaps);
-        Assert.That(overlaps.Any(x => x is OverlapCircle2D), Is.True);
-        foreach (var overlap in overlaps)
-            Assert.IsTrue(overlap.Running, "XF Overlap must remain automatic in the real game.");
+            inRange.layer = LayerMask.NameToLayer("Enemy");
+            inRange.transform.position = head.transform.position + Vector3.right * 2f;
+            inRange.AddComponent<CircleCollider2D>();
+            Physics2D.SyncTransforms();
+            yield return WaitUntil(() => head.currentEnemy == inRange.transform, "automatic player head-gun targeting");
+        }
+        finally
+        {
+            Object.Destroy(inRange);
+        }
+
         // 高频实例的 timer 每帧可能都归零；用隔离层真实命中证明自动物理查询，而不是比较计时器。
         var owner = new GameObject("Game XF overlap probe");
         var target = new GameObject("Game XF overlap target");

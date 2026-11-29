@@ -1,8 +1,6 @@
 ﻿
 
 using UnityEngine;
-using XFABManager;
-using XFGameFramework;
 
 /// <summary>
 /// 机炮实例
@@ -20,9 +18,6 @@ public class MachineGun : WeaponBase
     private void Shoot(Vector2 direction)
     {
         PlayShotSound("机炮3");
-        var bullet = Module.LoadView<Bullet>(bulletName);
-        bullet.transform.position = gunPos[0].position;
-        bullet.transform.up = direction.normalized;
-        bullet.InitWithData(direction, bulletSpeed, damage,bulletExistTime);
+        SpawnProjectile(gunPos[0].position, direction);
     }
 }

@@ -21,6 +21,7 @@ internal sealed class EnemySteering
     private int _preferredSide;
     private int _detourSide;
     private int _clearSamples;
+    private uint? _pendingSamplePhase;
     private float _timeUntilSample;
     private Vector2 _lastDesiredDirection;
     private Vector2 _cachedSteering;
@@ -28,7 +29,7 @@ internal sealed class EnemySteering
 
     internal bool IsAvoidingObstacle { get; private set; }
 
-    internal void Reset(Collider2D arena, int enemyLayer, float bodyRadius, int side)
+    internal void Reset(Collider2D arena, int enemyLayer, float bodyRadius, int side, uint phase)
     {
         if (_obstacleLayers == 0)
             _obstacleLayers = LayerMask.GetMask("Wall", "Item");
@@ -42,6 +43,7 @@ internal sealed class EnemySteering
         _preferredSide = side < 0 ? -1 : 1;
         _detourSide = 0;
         _clearSamples = 0;
+        _pendingSamplePhase = phase;
         _timeUntilSample = 0f;
         _lastDesiredDirection = Vector2.zero;
         _cachedSteering = Vector2.zero;
@@ -69,12 +71,25 @@ internal sealed class EnemySteering
         if (_timeUntilSample <= 0f || suddenTurn)
         {
             SampleSteering(position, acceleratedVelocity, intent);
-            _timeUntilSample = IsAvoidingObstacle ? DetourSampleInterval : SampleInterval;
+            _timeUntilSample = IsAvoidingObstacle ? DetourSampleInterval : NextRoutineSampleDelay(fixedDeltaTime);
         }
 
         if (IsAvoidingObstacle) return _cachedSteering * intent.magnitude;
         // A clear path can follow the current target on every physics step.
         return _separating ? _cachedSteering * speed : acceleratedVelocity;
+    }
+
+    private float NextRoutineSampleDelay(float fixedDeltaTime)
+    {
+        if (_pendingSamplePhase is not uint phase) return SampleInterval;
+        _pendingSamplePhase = null;
+
+        // Stagger a cohort's first routine check without resetting its cadence on every urgent probe.
+        var steps = Mathf.Max(1, Mathf.CeilToInt(SampleInterval / fixedDeltaTime));
+        var currentStep = (long)System.Math.Round(Time.fixedTimeAsDouble / fixedDeltaTime);
+        var slot = (int)(phase % (uint)steps);
+        var stepsUntilSlot = (slot - currentStep % steps + steps - 1) % steps + 1;
+        return stepsUntilSlot * fixedDeltaTime;
     }
 
     private void SampleSteering(Vector2 position, Vector2 acceleratedVelocity, Vector2 intent)

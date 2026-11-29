@@ -29,22 +29,22 @@ public class GameWaveSpawnPlayModeTests
         yield return BeginArenaLoad();
         yield return WaitFor(() => Object.FindFirstObjectByType<GamePanel>(), "game HUD");
 
-        var gaming = CurrentGaming();
-        var queue = (ICollection)typeof(Gaming).GetField("_enemyQueue", PrivateInstance).GetValue(gaming);
+        var arenaController = ModuleManager.GetModule<MainModule>().LoadController<ArenaController>();
+        var queue = (ICollection)typeof(ArenaController).GetField("_pendingEnemies", PrivateInstance).GetValue(arenaController);
         yield return WaitFor(() => queue.Count == 0 && _game.CurrentEnemyCount == 3, "first wave to finish spawning");
         var head = Object.FindFirstObjectByType<SnakeHead>();
         head.enabled = false;
         head.rigidBody.linearVelocity = Vector2.zero;
         head.rigidBody.simulated = false;
         var previousEnemies = Object.FindObjectsByType<EnemyBase>(FindObjectsSortMode.None);
-        var generate = typeof(Gaming).GetMethod("GenerateCalculate", PrivateInstance);
+        var generate = typeof(ArenaController).GetMethod("QueueWave", PrivateInstance);
         var limit = _game.MaxEnemyCount;
 
         _game.SetEnemyCount(limit);
         MoveTo(head, new Vector2(0f, -35f));
         Random.InitState(53);
-        generate.Invoke(gaming, new object[] { 180 });
-        generate.Invoke(gaming, new object[] { 6 });
+        generate.Invoke(arenaController, new object[] { 180 });
+        generate.Invoke(arenaController, new object[] { 6 });
         var pendingAtCap = queue.Count;
 
         var currentPosition = new Vector2(-3f, 91f);
@@ -74,28 +74,61 @@ public class GameWaveSpawnPlayModeTests
         yield return BeginArenaLoad();
         yield return WaitFor(() => Object.FindFirstObjectByType<LoadingPanel>()
             && !Object.FindFirstObjectByType<GamePanel>(), "arena loading panel");
-        Assert.That(CurrentGaming(), Is.Null, "The arena state must wait for the scene to load.");
-        var camera = typeof(Gaming).GetField("_cinemachineVirtualCamera", PrivateInstance);
+        var fsm = FSMController.GetFSM("GameState");
+        Assert.That(fsm.GetCurrentStateInfo(0).data.name, Is.EqualTo("Settings"), "The active presentation must survive while travel loads.");
+        Assert.That(fsm.GetCurrentStateInfo("Scene Travel").data.name, Is.EqualTo("Loading"));
+        var camera = typeof(ArenaController).GetField("_virtualCamera", PrivateInstance);
 
         yield return WaitFor(() => Object.FindFirstObjectByType<GamePanel>(), "game HUD");
-        var gaming = CurrentGaming();
-        Assert.That(camera.GetValue(gaming), Is.Not.Null);
+        var arenaController = ModuleManager.GetModule<MainModule>().LoadController<ArenaController>();
+        Assert.That(camera.GetValue(arenaController), Is.Not.Null);
         Assert.That(Time.timeScale, Is.EqualTo(1f), "A new run must start as soon as the arena is ready.");
         yield return WaitFor(() => !Object.FindFirstObjectByType<LoadingPanel>(), "arena ready");
 
         _game.SetGameState(GameState.GameOver);
         yield return WaitFor(() => Object.FindFirstObjectByType<GameOverPanel>(), "game over");
-        Assert.That(camera.GetValue(gaming), Is.Null, "Leaving gameplay must release its camera reference.");
-        Assert.DoesNotThrow(gaming.OnUpdate);
+        Assert.That(camera.GetValue(arenaController), Is.Null, "Leaving gameplay must release its camera reference.");
+        Assert.That(fsm.GetCurrentStateInfo(0).data.name, Is.EqualTo("Results"));
+        Assert.DoesNotThrow(() => typeof(ArenaController).GetMethod("Tick", PrivateInstance).Invoke(arenaController, null));
 
         Object.FindFirstObjectByType<GameOverPanel>().OnBtnRestartClick();
         yield return WaitFor(() => Object.FindFirstObjectByType<LoadingPanel>()
             && !Object.FindFirstObjectByType<GamePanel>(), "arena retry loading panel");
-        Assert.That(CurrentGaming(), Is.Null);
+        Assert.That(fsm.GetCurrentStateInfo(0).data.name, Is.EqualTo("Results"));
+        Assert.That(fsm.GetCurrentStateInfo("Scene Travel").data.name, Is.EqualTo("Loading"));
         yield return WaitFor(() => Object.FindFirstObjectByType<GamePanel>(), "retry HUD");
-        Assert.That(camera.GetValue(CurrentGaming()), Is.Not.Null);
+        Assert.That(camera.GetValue(arenaController), Is.Not.Null);
+        Assert.That(fsm.GetCurrentStateInfo(0).data.name, Is.EqualTo("Arena"));
+        Assert.That(fsm.GetCurrentStateInfo("Scene Travel").data.name, Is.EqualTo("Loading"));
         Assert.That(Time.timeScale, Is.EqualTo(0f));
         yield return WaitFor(() => !Object.FindFirstObjectByType<LoadingPanel>(), "retry fade-in");
+        Assert.That(fsm.GetCurrentStateInfo("Scene Travel").data.name, Is.EqualTo("Idle"));
+        Assert.That(Time.timeScale, Is.EqualTo(1f));
+    }
+
+    [UnityTest]
+    public IEnumerator EndingARetryDuringRevealKeepsTheResultsFrozen()
+    {
+        yield return BeginArenaLoad();
+        yield return WaitFor(() => Object.FindFirstObjectByType<GamePanel>()
+            && !Object.FindFirstObjectByType<LoadingPanel>(), "first arena ready");
+
+        _game.SetGameState(GameState.GameOver);
+        yield return WaitFor(() => Object.FindFirstObjectByType<GameOverPanel>(), "first results");
+        Object.FindFirstObjectByType<GameOverPanel>().OnBtnRestartClick();
+        yield return WaitFor(() => Object.FindFirstObjectByType<GamePanel>()
+            && Object.FindFirstObjectByType<LoadingPanel>(), "retry under the reveal");
+        Assert.That(Time.timeScale, Is.EqualTo(0f));
+
+        var head = Object.FindFirstObjectByType<SnakeHead>();
+        head.OnDamage(head.Hp);
+        yield return WaitFor(() => Object.FindFirstObjectByType<GameOverPanel>()
+            && !Object.FindFirstObjectByType<LoadingPanel>(), "results after the retry reveal");
+        Assert.That(Time.timeScale, Is.EqualTo(0f), "The scene reveal must not release the results freeze.");
+
+        Object.FindFirstObjectByType<GameOverPanel>().OnBtnMainMenuClick();
+        yield return WaitFor(() => Object.FindFirstObjectByType<StartPanel>()
+            && !Object.FindFirstObjectByType<LoadingPanel>(), "menu after results");
         Assert.That(Time.timeScale, Is.EqualTo(1f));
     }
 
@@ -135,12 +168,6 @@ public class GameWaveSpawnPlayModeTests
             && !Object.FindFirstObjectByType<LoadingPanel>(), "game settings");
         _game = ModuleManager.GetModule<MainModule>().LoadController<GameController>();
         _game.SetGameState(GameState.Game);
-    }
-
-    private static Gaming CurrentGaming()
-    {
-        var state = FSMController.GetFSM("GameState").GetCurrentStateInfo(0);
-        return ((IEnumerable)typeof(FSMStateNode).GetField("states", PrivateInstance).GetValue(state)).OfType<Gaming>().SingleOrDefault();
     }
 
     private static void MoveTo(SnakeHead head, Vector2 position)

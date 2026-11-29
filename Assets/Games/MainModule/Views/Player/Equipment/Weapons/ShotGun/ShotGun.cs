@@ -1,6 +1,4 @@
 using UnityEngine;
-using XFABManager;
-using XFGameFramework;
 
 /// <summary>
 /// 霰弹枪
@@ -8,6 +6,8 @@ using XFGameFramework;
 public class ShotGun : WeaponBase
 {
     public int bulletCount = 7;
+    [SerializeField, Min(0f)] private float angleBetweenPellets = 5f;
+
     private void Update()
     {
         if (TryGetShotDirection(out var direction))
@@ -28,18 +28,10 @@ public class ShotGun : WeaponBase
             {
                 if(i == 0) continue;
             }
-            var angle1 = angle + 5 * i;
+            var angle1 = angle + angleBetweenPellets * i;
             var dir1 = angle1.AngleToDirection2D().normalized;
             var pos1 = (Vector2)originPos + radius * direction;
-            Shoot(dir1,pos1);
+            SpawnProjectile(pos1, dir1);
         }
-    }
-    private void Shoot(Vector2 direction,Vector2 position)
-    {
-        var bullet = Module.LoadView<Bullet>(bulletName);
-        bullet.gameObject.SetActive(true);
-        bullet.transform.position = position;
-        bullet.transform.up = direction.normalized;
-        bullet.InitWithData(direction, bulletSpeed, damage,bulletExistTime);
     }
 }

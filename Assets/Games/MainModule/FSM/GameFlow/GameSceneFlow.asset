@@ -1,0 +1,99 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c6fbd4d875fc9c244aa5a60af9e992ab, type: 3}
+  m_Name: GameSceneFlow
+  m_EditorClassIdentifier:
+  viewPosition: {x: 0, y: 0, z: 0}
+  viewScale: {x: 1, y: 1, z: 1}
+  Layers: []
+  originGUID:
+  states:
+  - rect:
+      serializedVersion: 2
+      x: 0
+      y: 80
+      width: 200
+      height: 40
+    defaultState: 0
+    name: Any State
+    StateScripts: []
+    parents: []
+    isSubStateMachine: 0
+    isBuildInState: 1
+    buildInStateName: Any State
+  - rect:
+      serializedVersion: 2
+      x: 0
+      y: 280
+      width: 200
+      height: 40
+    defaultState: 0
+    name: Entry
+    StateScripts: []
+    parents: []
+    isSubStateMachine: 0
+    isBuildInState: 1
+    buildInStateName: Entry
+  - rect:
+      serializedVersion: 2
+      x: 280
+      y: 280
+      width: 200
+      height: 40
+    defaultState: 1
+    name: Idle
+    StateScripts: []
+    parents: []
+    isSubStateMachine: 0
+    isBuildInState: 0
+    buildInStateName:
+  - rect:
+      serializedVersion: 2
+      x: 550
+      y: 280
+      width: 200
+      height: 40
+    defaultState: 0
+    name: Loading
+    StateScripts:
+    - className: GameLoading
+      guid: 96c4112c93454a1e98a72a997a751a61
+    parents: []
+    isSubStateMachine: 0
+    isBuildInState: 0
+    buildInStateName:
+  parameters:
+  - name: TravelRequested
+    value: 0
+    parameterType: 3
+    nameHash: 0
+  - name: TravelFinished
+    value: 0
+    parameterType: 3
+    nameHash: 0
+  transitions:
+  - fromStateName: Idle
+    toStateName: Loading
+    conditions:
+    - targetValue: 1
+      parameterName: TravelRequested
+      compareType: 2
+    group_conditions: []
+    AutoSwtich: 0
+  - fromStateName: Loading
+    toStateName: Idle
+    conditions:
+    - targetValue: 1
+      parameterName: TravelFinished
+      compareType: 2
+    group_conditions: []
+    AutoSwtich: 0

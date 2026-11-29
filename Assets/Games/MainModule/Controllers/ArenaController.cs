@@ -1,15 +1,13 @@
-using System;
 using System.Collections;
 using System.Collections.Generic;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using XFABManager;
-using XFFSM;
 using XFGameFramework;
 using Random = UnityEngine.Random;
 
-public class Gaming : FSMState
+public sealed class ArenaController : Controller
 {
     private const int EquipmentDropPercent = 30;
     private const int FoodDropPercent = 10;
@@ -23,77 +21,82 @@ public class Gaming : FSMState
         nameof(Enemy_MachineGun), nameof(Enemy_ShotGun), nameof(Enemy_RocketGun), nameof(Enemy_Shield)
     };
 
-    private Module _module;
-    private CinemachineVirtualCamera _cinemachineVirtualCamera;
+    private CinemachineVirtualCamera _virtualCamera;
+    private Camera _arenaCamera;
     private Collider2D _playArea;
-    private SnakeHead _shakeHead;
+    private SnakeHead _head;
     private double _nextWaveAt;
     private int _waves;
-    private Coroutine _coroutine;
+    private Coroutine _spawnRoutine;
     private GamePanel _gamePanel;
     private AudioPlayer _audioPlayer;
-    private GameController GameController => _module.LoadController<GameController>();
-    private bool IsMax { get; set; }
+    private bool _atWaveLimit;
     private ContactFilter2D _spawnFilter;
-    private readonly WaitForSeconds _waitForSeconds = new(.2f);
-    private readonly Queue<EnemyInfo> _enemyQueue = new();
+    private readonly WaitForSeconds _spawnInterval = new(.2f);
+    private readonly Queue<EnemyInfo> _pendingEnemies = new();
     private readonly Collider2D[] _spawnObstacle = new Collider2D[1];
-    
+    private readonly PickupRetention _pickupRetention = new();
+
     private struct EnemyInfo
     {
         public EnemyDrop Drop;
         public int Type;
     }
-    
-    public override void OnEnter()
+
+    private GameController _game;
+    private SceneController _scenes;
+
+    internal void BeginRun()
     {
-        base.OnEnter();
-        _module = userData as Module;
-        if (_module == null)
-        {
-            throw new Exception("参数传递异常!");
-        }
+        _game = Module.LoadController<GameController>();
+        _scenes = Module.LoadController<SceneController>();
         _waves = 0;
-        IsMax = false;
-        GameController.SetEnemyCount(0);
+        _atWaveLimit = false;
+        _game.SetEnemyCount(0);
         InitializeArena();
     }
 
-    public override void OnUpdate()
+    internal void Tick()
     {
-        base.OnUpdate();
-        if (!_gamePanel || !_cinemachineVirtualCamera || Time.timeScale == 0f) return;
+        if (!_gamePanel || !_virtualCamera || Time.timeScale == 0f) return;
 
-        //随时间生成敌人
-        if (Time.timeAsDouble >= _nextWaveAt)
+        var now = Time.timeAsDouble;
+        if (_head) _pickupRetention.Update(Module, _arenaCamera, _head.rigidBody.position, now);
+
+        if (now >= _nextWaveAt)
         {
-            GenerateEnemy();
+            QueueNextWave();
         }
         UpdateWaveHud();
         var scroll = Input.GetAxis("Mouse ScrollWheel");
         if (scroll == 0f) return;
 
-        var targetSize = _cinemachineVirtualCamera.m_Lens.OrthographicSize
+        var targetSize = _virtualCamera.m_Lens.OrthographicSize
             - Mathf.Sign(scroll) * SettingConst.CameraLensSizeChangedSpeed * Time.deltaTime;
-        _cinemachineVirtualCamera.m_Lens.OrthographicSize = Mathf.Clamp(targetSize,
+        _virtualCamera.m_Lens.OrthographicSize = Mathf.Clamp(targetSize,
             SettingConst.CameraLensMinSize, SettingConst.CameraLensMaxSize);
     }
 
-    public override void OnExit()
+    internal void EndRun()
     {
-        base.OnExit();
-        CoroutineStarter.Stop(_coroutine);
-        _coroutine = null;
-        _enemyQueue.Clear();
+        CoroutineStarter.Stop(_spawnRoutine);
+        _spawnRoutine = null;
+        _pendingEnemies.Clear();
         _spawnObstacle[0] = null;
+        _pickupRetention.Reset();
         if (_gamePanel) _gamePanel.Close();
         _gamePanel = null;
         if (_audioPlayer) _audioPlayer.Stop(StopType.Play);
         _audioPlayer = null;
-        _cinemachineVirtualCamera = null;
+        _virtualCamera = null;
+        _arenaCamera = null;
         _playArea = null;
-        _shakeHead = null;
+        _head = null;
+        _game = null;
+        _scenes = null;
     }
+
+    public override void OnExit() => EndRun();
 
     private void InitializeArena()
     {
@@ -101,34 +104,31 @@ public class Gaming : FSMState
         if (scene.name != "Game") return;
 
         var cameraRoot = scene.FindRootGameObject("Virtual Camera");
-        if (!cameraRoot || !cameraRoot.TryGetComponent(out _cinemachineVirtualCamera))
+        if (!cameraRoot || !cameraRoot.TryGetComponent(out _virtualCamera))
         {
             Debug.LogError("Game scene is missing the gameplay camera.");
             return;
         }
-        _module.LoadController<SceneController>().HoldGameplayUntilReveal();
-        _audioPlayer = _cinemachineVirtualCamera.GetComponent<AudioPlayer>();
-        //加载主角
-        _shakeHead = _module.LoadView<SnakeHead>("Snake");
-        _shakeHead.transform.position = Vector3.zero;
-        var confiner = _cinemachineVirtualCamera.GetComponent<CinemachineConfiner2D>();
+        _arenaCamera = Camera.main;
+        _scenes.HoldGameplayUntilReveal();
+        _audioPlayer = _virtualCamera.GetComponent<AudioPlayer>();
+        _head = Module.LoadView<SnakeHead>("Snake");
+        _head.transform.position = Vector3.zero;
+        var confiner = _virtualCamera.GetComponent<CinemachineConfiner2D>();
         _playArea = confiner ? confiner.BoundingShape2D : null;
-        _shakeHead.SetPlayArea(_playArea);
+        _head.SetPlayArea(_playArea);
         ArenaBoundaryMarking.Draw(_playArea);
         _spawnFilter = new ContactFilter2D { useTriggers = false };
         _spawnFilter.SetLayerMask(LayerMask.GetMask("Player", "Enemy", "Wall", "Item"));
-        //设置相机追随
-        _cinemachineVirtualCamera.m_Lens.OrthographicSize = SettingConst.CameraLensDefaultSize;
+        _virtualCamera.m_Lens.OrthographicSize = SettingConst.CameraLensDefaultSize;
         if (confiner) confiner.InvalidateLensCache();
-        _cinemachineVirtualCamera.Follow = _shakeHead.transform;
-        GameController.BeginRun();
-        //初始生成一波敌人
-        GenerateEnemy();
-        //生成GameUI
-        _gamePanel = _module.LoadPanel<GamePanel>().SetPlayer(_shakeHead);
+        _virtualCamera.Follow = _head.transform;
+        _game.BeginRun();
+        QueueNextWave();
+        _gamePanel = Module.LoadPanel<GamePanel>().SetPlayer(_head);
         UpdateWaveHud();
         if (_audioPlayer) _audioPlayer.Play();
-        _coroutine = CoroutineStarter.Start(GlobalGenerateCoroutine());
+        _spawnRoutine = CoroutineStarter.Start(SpawnPendingEnemies());
     }
 
     private void UpdateWaveHud()
@@ -138,33 +138,32 @@ public class Gaming : FSMState
         _gamePanel.SetWaveStatus(_waves, seconds);
     }
 
-    private void GenerateEnemy()
+    private void QueueNextWave()
     {
         _waves++;
         _nextWaveAt = Time.timeAsDouble + SettingConst.GenerateEnemyTime + 3d * _waves;
-        //实际生成逻辑
         int count;
-        if (!IsMax)
+        if (!_atWaveLimit)
         {
-            float t = Mathf.Pow(_waves, GameController.GenerateParam);
+            float t = Mathf.Pow(_waves, _game.GenerateParam);
             count = (int)(3 * t);
-            if (count >= GameController.MaxEnemyGenerateCount)
+            if (count >= _game.MaxEnemyGenerateCount)
             {
-                count = Mathf.Clamp(count, 3, GameController.MaxEnemyGenerateCount);
-                IsMax = true;
+                count = Mathf.Clamp(count, 3, _game.MaxEnemyGenerateCount);
+                _atWaveLimit = true;
             }
         }
         else
         {
-            count = GameController.MaxEnemyGenerateCount;
+            count = _game.MaxEnemyGenerateCount;
         }
-        GenerateCalculate(count);
+        QueueWave(count);
     }
-    
-    private void GenerateCalculate(int count)
+
+    private void QueueWave(int count)
     {
         // Delayed slots expire when a new wave starts.
-        _enemyQueue.Clear();
+        _pendingEnemies.Clear();
         var equipmentRemaining = (count * EquipmentDropPercent + 50) / 100;
         var foodRemaining = (count * FoodDropPercent + 50) / 100;
         for (int i = 0; i < count; i++)
@@ -183,7 +182,7 @@ public class Gaming : FSMState
                 drop = EnemyDrop.Food;
                 foodRemaining--;
             }
-            _enemyQueue.Enqueue(new EnemyInfo
+            _pendingEnemies.Enqueue(new EnemyInfo
             {
                 Drop = drop,
                 Type = type
@@ -191,14 +190,14 @@ public class Gaming : FSMState
         }
     }
 
-    private IEnumerator GlobalGenerateCoroutine()
+    private IEnumerator SpawnPendingEnemies()
     {
         var prefabs = new GameObject[EnemyPrefabs.Length];
-        while (_gamePanel && _shakeHead)
+        while (_gamePanel && _head)
         {
-            if (Time.timeScale == 0f || GameController.IsEnemyFull || !_enemyQueue.TryPeek(out var info))
+            if (Time.timeScale == 0f || _game.IsEnemyFull || !_pendingEnemies.TryPeek(out var info))
             {
-                yield return _waitForSeconds;
+                yield return _spawnInterval;
                 continue;
             }
 
@@ -207,7 +206,7 @@ public class Gaming : FSMState
             {
                 var requestedWave = _waves;
                 var assetName = EnemyPrefabs[info.Type];
-                var request = AssetBundleManager.LoadAssetAsync<GameObject>(_module.ProjectName, assetName);
+                var request = _scenes.LoadArenaPrefab(assetName);
                 yield return request;
                 if (string.IsNullOrEmpty(request.error) && request.asset is GameObject loaded
                     && loaded && loaded.TryGetComponent<EnemyBase>(out _))
@@ -216,25 +215,25 @@ public class Gaming : FSMState
                     continue;
                 }
 
-                if (requestedWave == _waves) _enemyQueue.Dequeue();
+                if (requestedWave == _waves) _pendingEnemies.Dequeue();
                 Debug.LogError($"Could not load enemy prefab '{assetName}': {request.error}");
             }
             else if (TryFindSpawnPosition(out var position))
             {
-                _enemyQueue.Dequeue();
-                var healthScale = 1f + GameController.HpAddParam * _shakeHead.Segments.Count * (IsMax ? 2f : 1f);
-                var enemy = _module.LoadView<EnemyBase>(prefab, null, healthScale, _shakeHead.transform, info.Drop, position, _playArea);
-                if (enemy) GameController.AddEnemyCount();
+                _pendingEnemies.Dequeue();
+                var healthScale = 1f + _game.HpAddParam * _head.Segments.Count * (_atWaveLimit ? 2f : 1f);
+                var enemy = Module.LoadView<EnemyBase>(prefab, null, healthScale, _head.transform, info.Drop, position, _playArea);
+                if (enemy) _game.AddEnemyCount();
             }
 
-            yield return _waitForSeconds;
+            yield return _spawnInterval;
         }
     }
 
     private bool TryFindSpawnPosition(out Vector2 position)
     {
-        var center = _shakeHead.rigidBody.position;
-        var nearDistance = Mathf.Min((_shakeHead.Segments.Count + 25f) * SettingConst.Interval * .5f,
+        var center = _head.rigidBody.position;
+        var nearDistance = Mathf.Min((_head.Segments.Count + 25f) * SettingConst.Interval * .5f,
             MaxSpawnDistance - SpawnDistanceSpread);
         var margin = Vector2.one * SpawnClearance;
         for (int attempt = 0; attempt < SpawnPositionAttempts; attempt++)

@@ -1,0 +1,299 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c6fbd4d875fc9c244aa5a60af9e992ab, type: 3}
+  m_Name: GameStateManager
+  m_EditorClassIdentifier:
+  viewPosition: {x: 0, y: 0, z: 0}
+  viewScale: {x: 0.8, y: 0.8, z: 1}
+  Layers:
+  - Arena
+  originGUID:
+  states:
+  - rect:
+      serializedVersion: 2
+      x: 0
+      y: 80
+      width: 200
+      height: 40
+    defaultState: 0
+    name: Any State
+    StateScripts: []
+    parents: []
+    isSubStateMachine: 0
+    isBuildInState: 1
+    buildInStateName: Any State
+  - rect:
+      serializedVersion: 2
+      x: 0
+      y: 280
+      width: 200
+      height: 40
+    defaultState: 0
+    name: Entry
+    StateScripts: []
+    parents: []
+    isSubStateMachine: 0
+    isBuildInState: 1
+    buildInStateName: Entry
+  - rect:
+      serializedVersion: 2
+      x: 260
+      y: 280
+      width: 200
+      height: 40
+    defaultState: 1
+    name: Boot
+    StateScripts: []
+    parents: []
+    isSubStateMachine: 0
+    isBuildInState: 0
+    buildInStateName:
+  - rect:
+      serializedVersion: 2
+      x: 550
+      y: 280
+      width: 200
+      height: 40
+    defaultState: 0
+    name: Menu
+    StateScripts:
+    - className: GameStart
+      guid: da17f786c5e0a6540b6aa3bb9d77b1f3
+    parents: []
+    isSubStateMachine: 0
+    isBuildInState: 0
+    buildInStateName:
+  - rect:
+      serializedVersion: 2
+      x: 550
+      y: 100
+      width: 200
+      height: 40
+    defaultState: 0
+    name: Settings
+    StateScripts:
+    - className: GameSetting
+      guid: 09bbf3f61706b9d438245e1b727ef772
+    parents: []
+    isSubStateMachine: 0
+    isBuildInState: 0
+    buildInStateName:
+  - rect:
+      serializedVersion: 2
+      x: 865
+      y: 100
+      width: 200
+      height: 40
+    defaultState: 0
+    name: Arena
+    StateScripts:
+    - className: Gaming
+      guid: 653fcded3b9879d43935a6c7c7fd596d
+    parents: []
+    isSubStateMachine: 1
+    isBuildInState: 0
+    buildInStateName:
+  - rect:
+      serializedVersion: 2
+      x: 865
+      y: 280
+      width: 200
+      height: 40
+    defaultState: 0
+    name: Results
+    StateScripts:
+    - className: GameOver
+      guid: 1aa857f83544490abffc0dd148f987d0
+    parents: []
+    isSubStateMachine: 0
+    isBuildInState: 0
+    buildInStateName:
+  - rect:
+      serializedVersion: 2
+      x: 0
+      y: 80
+      width: 200
+      height: 40
+    defaultState: 0
+    name: Arena/Any State
+    StateScripts: []
+    parents:
+    - Arena
+    isSubStateMachine: 0
+    isBuildInState: 1
+    buildInStateName: Any State
+  - rect:
+      serializedVersion: 2
+      x: 0
+      y: 280
+      width: 200
+      height: 40
+    defaultState: 0
+    name: Arena/Entry
+    StateScripts: []
+    parents:
+    - Arena
+    isSubStateMachine: 0
+    isBuildInState: 1
+    buildInStateName: Entry
+  - rect:
+      serializedVersion: 2
+      x: 875
+      y: 280
+      width: 200
+      height: 40
+    defaultState: 0
+    name: Arena/up
+    StateScripts: []
+    parents:
+    - Arena
+    isSubStateMachine: 0
+    isBuildInState: 1
+    buildInStateName: up
+  - rect:
+      serializedVersion: 2
+      x: 280
+      y: 280
+      width: 200
+      height: 40
+    defaultState: 1
+    name: Playing
+    StateScripts:
+    - className: GamePlaying
+      guid: 562b1c023c4f4744bca9061e21a794a7
+    parents:
+    - Arena
+    isSubStateMachine: 0
+    isBuildInState: 0
+    buildInStateName:
+  - rect:
+      serializedVersion: 2
+      x: 560
+      y: 280
+      width: 200
+      height: 40
+    defaultState: 0
+    name: Paused
+    StateScripts:
+    - className: GamePaused
+      guid: 5845ed15117d49b3be3780ffadba096c
+    parents:
+    - Arena
+    isSubStateMachine: 0
+    isBuildInState: 0
+    buildInStateName:
+  parameters:
+  - name: MenuReady
+    value: 0
+    parameterType: 3
+    nameHash: 0
+  - name: SettingsReady
+    value: 0
+    parameterType: 3
+    nameHash: 0
+  - name: ArenaReady
+    value: 0
+    parameterType: 3
+    nameHash: 0
+  - name: RunEnded
+    value: 0
+    parameterType: 3
+    nameHash: 0
+  - name: PauseRequested
+    value: 0
+    parameterType: 3
+    nameHash: 0
+  - name: ResumeRequested
+    value: 0
+    parameterType: 3
+    nameHash: 0
+  transitions:
+  - fromStateName: Boot
+    toStateName: Menu
+    conditions:
+    - targetValue: 1
+      parameterName: MenuReady
+      compareType: 2
+    group_conditions: []
+    AutoSwtich: 0
+  - fromStateName: Menu
+    toStateName: Settings
+    conditions:
+    - targetValue: 1
+      parameterName: SettingsReady
+      compareType: 2
+    group_conditions: []
+    AutoSwtich: 0
+  - fromStateName: Settings
+    toStateName: Menu
+    conditions:
+    - targetValue: 1
+      parameterName: MenuReady
+      compareType: 2
+    group_conditions: []
+    AutoSwtich: 0
+  - fromStateName: Settings
+    toStateName: Arena
+    conditions:
+    - targetValue: 1
+      parameterName: ArenaReady
+      compareType: 2
+    group_conditions: []
+    AutoSwtich: 0
+  - fromStateName: Arena
+    toStateName: Menu
+    conditions:
+    - targetValue: 1
+      parameterName: MenuReady
+      compareType: 2
+    group_conditions: []
+    AutoSwtich: 0
+  - fromStateName: Arena
+    toStateName: Results
+    conditions:
+    - targetValue: 1
+      parameterName: RunEnded
+      compareType: 2
+    group_conditions: []
+    AutoSwtich: 0
+  - fromStateName: Results
+    toStateName: Menu
+    conditions:
+    - targetValue: 1
+      parameterName: MenuReady
+      compareType: 2
+    group_conditions: []
+    AutoSwtich: 0
+  - fromStateName: Results
+    toStateName: Arena
+    conditions:
+    - targetValue: 1
+      parameterName: ArenaReady
+      compareType: 2
+    group_conditions: []
+    AutoSwtich: 0
+  - fromStateName: Playing
+    toStateName: Paused
+    conditions:
+    - targetValue: 1
+      parameterName: PauseRequested
+      compareType: 2
+    group_conditions: []
+    AutoSwtich: 0
+  - fromStateName: Paused
+    toStateName: Playing
+    conditions:
+    - targetValue: 1
+      parameterName: ResumeRequested
+      compareType: 2
+    group_conditions: []
+    AutoSwtich: 0

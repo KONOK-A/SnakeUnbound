@@ -127,7 +127,7 @@ MonoBehaviour:
   - title: ChunkBasedCompression
     tooltip: "\u521B\u5EFA AssetBundle \u65F6\u4F7F\u7528\u57FA\u4E8E\u8BED\u5757\u7684
       LZ4 \u538B\u7F29\u3002"
-    isOn: 0
+    isOn: 1
     option: 256
   - title: StrictMode
     tooltip: "\u5982\u679C\u5728\u6B64\u671F\u95F4\u62A5\u544A\u4EFB\u4F55\u9519\u8BEF\uFF0C\u5219\u6784\u5EFA\u65E0\u6CD5\u6210\u529F\u3002"

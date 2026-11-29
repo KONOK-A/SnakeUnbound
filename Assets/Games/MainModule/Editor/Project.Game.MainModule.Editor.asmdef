@@ -1,5 +1,9 @@
 {
     "name": "Project.Game.MainModule.Editor",
+    "references": [
+        "XFABManager",
+        "XFABManagerEditor"
+    ],
     "includePlatforms": [
         "Editor"
     ]

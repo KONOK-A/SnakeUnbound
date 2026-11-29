@@ -1,10 +1,9 @@
 using UnityEngine;
-using XFGameFramework;
 
 /// <summary>
 /// 恢复车头生命的拾取物。
 /// </summary>
-public class Food : View
+public class Food : Pickup
 {
     public const int HealAmount = 25;
 

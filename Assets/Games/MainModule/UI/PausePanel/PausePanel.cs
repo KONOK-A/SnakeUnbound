@@ -1,24 +1,10 @@
-using UnityEngine;
 using XFGameFramework;
 
 public class PausePanel : Panel
 {
-    protected override void OnEnable()
-    {
-        base.OnEnable();
-        Time.timeScale = 0;
-        System.GC.Collect();
-    }
-
-    protected override void OnDisable()
-    {
-        base.OnDisable();
-        Time.timeScale = 1;
-    }
-
     public void OnBtnBackClick()
     {
-        Close();
+        Module.LoadController<GameController>().Resume();
     }
 
     public void OnBtnMenuClick()

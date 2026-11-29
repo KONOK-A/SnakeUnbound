@@ -39,15 +39,14 @@ public class GameViewLoadingTests
     [TestCase(240, 72, 24)]
     public void WavesRandomizeSeparateEquipmentAndFoodBudgets(int count, int equipment, int food)
     {
-        var gaming = new Gaming();
+        var arena = module.LoadController<ArenaController>();
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        typeof(Gaming).GetField("_shakeHead", flags).SetValue(gaming, LoadMovementSnake());
         var randomState = Random.state;
         try
         {
             Random.InitState(53);
-            typeof(Gaming).GetMethod("GenerateCalculate", flags).Invoke(gaming, new object[] { count });
-            var queue = (IEnumerable)typeof(Gaming).GetField("_enemyQueue", flags).GetValue(gaming);
+            typeof(ArenaController).GetMethod("QueueWave", flags).Invoke(arena, new object[] { count });
+            var queue = (IEnumerable)typeof(ArenaController).GetField("_pendingEnemies", flags).GetValue(arena);
             var drops = queue.Cast<object>().Select(entry => (EnemyDrop)entry.GetType().GetField("Drop").GetValue(entry)).ToArray();
             Assert.That(drops.Length, Is.EqualTo(count));
             Assert.That(drops.Count(drop => drop == EnemyDrop.Equipment), Is.EqualTo(equipment));
@@ -124,9 +123,70 @@ public class GameViewLoadingTests
             Assert.AreEqual(assetName, equip.GetType().Name);
             Assert.AreSame(snake, segment.HeadSegment);
             Assert.AreSame(module, equip.Module);
+            Assert.IsFalse(equip.GetComponent<OverlapCircle2D>().enabled, "A joined weapon must keep its scheduled query.");
         }
         yield return null;
         LogAssert.NoUnexpectedReceived();
+    }
+
+    [UnityTest]
+    public IEnumerator PlayerWeaponKeepsItsLockAndDropsDisabledAndOutOfRangeTargets()
+    {
+        var gun = module.LoadView<MachineGun>("MachineGun");
+        Assert.IsNotNull(gun);
+        instances.Add(gun.gameObject);
+        var firingRate = gun.firingRate;
+        var timeScale = Time.timeScale;
+        var previousRandomState = Random.state;
+        gun.firingRate = .01f;
+        gun.transform.position = new Vector3(-8000f, -8000f, 0f);
+        var first = CreateTarget("Retained target", Vector3.right);
+        var second = CreateTarget("Replacement target", Vector3.left);
+        second.enabled = false;
+        Time.timeScale = 1f;
+        try
+        {
+            Physics2D.SyncTransforms();
+            yield return WaitForTarget(first.transform);
+
+            second.enabled = true;
+            Physics2D.SyncTransforms();
+            yield return new WaitForSeconds(.3f);
+            Assert.AreEqual(first.transform, gun.currentEnemy, "An in-range lock must survive another candidate appearing.");
+
+            first.enabled = false;
+            Physics2D.SyncTransforms();
+            yield return WaitForTarget(second.transform);
+
+            var circle = gun.GetComponent<OverlapCircle2D>();
+            var scale = circle.transform.lossyScale;
+            var radius = circle.Radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y));
+            second.transform.position = gun.transform.position + Vector3.left * (radius + 2f);
+            Physics2D.SyncTransforms();
+            yield return WaitForTarget(null);
+        }
+        finally
+        {
+            gun.firingRate = firingRate;
+            gun.Close();
+            Time.timeScale = timeScale;
+            Random.state = previousRandomState;
+        }
+
+        Collider2D CreateTarget(string name, Vector3 offset)
+        {
+            var target = new GameObject(name) { layer = LayerMask.NameToLayer("Enemy") };
+            instances.Add(target);
+            target.transform.position = gun.transform.position + offset;
+            return target.AddComponent<BoxCollider2D>();
+        }
+
+        IEnumerator WaitForTarget(Transform expected)
+        {
+            var deadline = Time.realtimeSinceStartup + 1f;
+            while (gun.currentEnemy != expected && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.AreEqual(expected, gun.currentEnemy);
+        }
     }
 
     [UnityTest]

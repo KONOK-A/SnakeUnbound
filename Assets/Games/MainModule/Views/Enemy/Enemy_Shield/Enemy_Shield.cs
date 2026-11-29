@@ -10,8 +10,6 @@ public class Enemy_Shield : EnemyBase
 
     public override void OnLoaded(params object[] param)
     {
-        fsmController.SetBool("AttackEnd",true);
-        fsmController.SetBool("CanAttack",false);
         HideBlastWarning();
         if (!_shield) _shield = GetComponentInChildren<EnemyShield>(true);
         if (_shield) _shield.RestoreFullCharge();

@@ -24,10 +24,7 @@ public class HeadGun : WeaponBase
         PlayShotSound("机炮4");
         foreach (var pos in gunPos)
         {
-            var bullet = Module.LoadView<Bullet>(bulletName);
-            bullet.transform.position = pos.position;
-            bullet.transform.up = direction.normalized;
-            bullet.InitWithData(direction, bulletSpeed, damage,bulletExistTime);
+            SpawnProjectile(pos.position, direction);
         }
 
     }

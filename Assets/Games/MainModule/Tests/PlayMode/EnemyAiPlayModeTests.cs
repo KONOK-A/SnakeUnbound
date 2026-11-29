@@ -69,6 +69,52 @@ public class EnemyAiPlayModeTests
     }
 
     [UnityTest]
+    public IEnumerator GunGraphReacquiresOrChasesAfterItsAuthoredWaitAndResetsOnReuse()
+    {
+        var far = Origin + Vector2.right * 18f;
+        var near = Origin + Vector2.right * 3.4f;
+        var snake = LoadSnake(far);
+        var enemy = LoadEnemy<Enemy_MachineGun>(snake, Origin);
+        enemy.rigidBody.constraints = RigidbodyConstraints2D.FreezeAll;
+        Physics2D.SyncTransforms();
+
+        yield return WaitFor(() => InState(enemy, "Chase"), "the gun graph to start in Chase");
+        MoveTo(snake.rigidBody, near);
+        Physics2D.SyncTransforms();
+        yield return WaitFor(() => InState(enemy, "Attack"), "the gun graph to engage a reachable target");
+        Assert.IsTrue(enemy.weapon.canAttack);
+
+        MoveTo(snake.rigidBody, far);
+        Physics2D.SyncTransforms();
+        yield return WaitFor(() => InState(enemy, "Reacquire"), "the gun graph to enter Reacquire after losing its target");
+        Assert.IsFalse(enemy.weapon.canAttack);
+
+        MoveTo(snake.rigidBody, near);
+        Physics2D.SyncTransforms();
+        yield return new WaitForSeconds(enemy.waitTime * .5f);
+        Assert.IsTrue(InState(enemy, "Reacquire"), "A new opening must respect the recovery delay.");
+        Assert.IsFalse(enemy.weapon.canAttack);
+        yield return WaitFor(() => InState(enemy, "Attack"), "an available target to be attacked after recovery");
+
+        MoveTo(snake.rigidBody, far);
+        Physics2D.SyncTransforms();
+        yield return WaitFor(() => InState(enemy, "Reacquire"), "the gun graph to recover after losing the target again");
+        yield return WaitFor(() => InState(enemy, "Chase"), "the gun graph to pursue when recovery ends without a target");
+
+        MoveTo(snake.rigidBody, near);
+        Physics2D.SyncTransforms();
+        yield return WaitFor(() => InState(enemy, "Attack"), "the gun graph to engage again before recycling");
+        enemy.Close();
+        MoveTo(snake.rigidBody, far);
+        var reused = LoadEnemy<Enemy_MachineGun>(snake, Origin);
+        reused.rigidBody.constraints = RigidbodyConstraints2D.FreezeAll;
+        Physics2D.SyncTransforms();
+        Assert.AreSame(enemy, reused);
+        yield return WaitFor(() => InState(reused, "Chase"), "the reused gun enemy to return to Chase");
+        Assert.IsFalse(reused.weapon.canAttack);
+    }
+
+    [UnityTest]
     public IEnumerator BriefCoverKeepsTheGunAimedWithoutAllowingShotsThroughStone()
     {
         var exposed = Origin + new Vector2(3.4f, 2.4f);
@@ -458,6 +504,9 @@ public class EnemyAiPlayModeTests
             if (((Vector2)shot.transform.position - position).sqrMagnitude < 100f) return true;
         return false;
     }
+
+    private static bool InState(EnemyBase enemy, string state) =>
+        enemy.fsmController.GetCurrentStateInfo(0)?.data.name == state;
 
     private static IEnumerator WaitFor(Func<bool> ready, string stage)
     {

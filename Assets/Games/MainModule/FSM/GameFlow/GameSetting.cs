@@ -15,6 +15,7 @@ public class GameSetting : FSMState
             throw new Exception("参数传递异常!");
         }
         _settingPanel = _module.LoadPanel<GameSettingPanel>();
+        _module.LoadController<GameController>().PrepareArena();
     }
 
     public override void OnExit()

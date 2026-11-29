@@ -84,6 +84,6 @@ public class GamePanel : Panel
 
    public void OnBtnPauseClicked()
    {
-      Module.LoadPanel<PausePanel>();
+      _gameController.Pause();
    }
 }

@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
+using XFABManager;
 using XFFSM;
 using XFGameFramework;
 using Object = UnityEngine.Object;
@@ -21,12 +22,7 @@ public class GameRunFlowPlayModeTests
     [UnityTest]
     public IEnumerator FirstRunShowsControlsAndWavesThenSettlesAtBoundaryAndResetsOnRetry()
     {
-        Assert.IsNull(ModuleManager.GetModule<MainModule>());
-        Assert.IsNull(FSMController.GetFSM("GameState"));
-        _savedHintPreference = PlayerPrefs.HasKey(ControlsHintSeenKey) ? PlayerPrefs.GetInt(ControlsHintSeenKey) : null;
-        _savedTimeScale = Time.timeScale;
-        _savedFrameRate = Application.targetFrameRate;
-        _ownsSession = true;
+        SaveSession();
         PlayerPrefs.DeleteKey(ControlsHintSeenKey);
 
         Time.timeScale = 1f;
@@ -42,9 +38,18 @@ public class GameRunFlowPlayModeTests
             }
             return Find<StartPanel>() && !loading;
         }, "main menu");
+        var fsm = FSMController.GetFSM("GameState");
+        var game = ModuleManager.GetModule<MainModule>().LoadController<GameController>();
+        Assert.That(fsm.GetCurrentStateInfo(0).data.name, Is.EqualTo("Menu"));
+        game.SetGameState(GameState.Game);
+        Assert.That(fsm.GetCurrentStateInfo("Scene Travel").data.name, Is.EqualTo("Idle"),
+            "A run request from the menu must not arm a later scene transition.");
+
         Find<StartPanel>().OnBtnStartClicked();
         yield return WaitFor(() => Find<GameSettingPanel>() && !Find<LoadingPanel>(), "game settings");
-        ModuleManager.GetModule<MainModule>().LoadController<GameController>().SetGameState(GameState.Game);
+        Assert.That(fsm.GetCurrentStateInfo(0).data.name, Is.EqualTo("Settings"));
+        Assert.IsNull(Find<GamePanel>());
+        game.SetGameState(GameState.Game);
         yield return WaitFor(() => Find<GamePanel>() && Find<SnakeHead>() && !Find<LoadingPanel>(), "first run");
 
         var hud = Find<GamePanel>();
@@ -57,8 +62,12 @@ public class GameRunFlowPlayModeTests
         Assert.IsTrue(hint.activeInHierarchy);
         Assert.IsFalse(warning.activeInHierarchy);
 
+        var sceneHandle = SceneManager.GetActiveScene().handle;
+        Assert.That(fsm.GetCurrentStateInfo(0, "Arena").data.name, Is.EqualTo("Playing"));
         hud.OnBtnPauseClicked();
         yield return WaitFor(() => Find<PausePanel>(), "pause");
+        Assert.That(fsm.GetCurrentStateInfo(0).data.name, Is.EqualTo("Arena"));
+        Assert.That(fsm.GetCurrentStateInfo(0, "Arena").data.name, Is.EqualTo("Paused"));
         var pausedTime = hud.timeText.text;
         var pausedWave = wave.text;
         yield return new WaitForSecondsRealtime(1.15f);
@@ -68,6 +77,10 @@ public class GameRunFlowPlayModeTests
         Assert.IsTrue(hint.activeInHierarchy);
         Find<PausePanel>().OnBtnBackClick();
         Assert.AreEqual(1f, Time.timeScale);
+        Assert.That(fsm.GetCurrentStateInfo(0, "Arena").data.name, Is.EqualTo("Playing"));
+        Assert.AreEqual(sceneHandle, SceneManager.GetActiveScene().handle);
+        Assert.AreSame(hud, Find<GamePanel>());
+        Assert.AreSame(head, Find<SnakeHead>());
 
         // Hold the snake in place while allowing the real wave clock to advance.
         head.InputDisable = true;
@@ -130,6 +143,54 @@ public class GameRunFlowPlayModeTests
         yield return WaitFor(() => Find<StartPanel>() && !Find<LoadingPanel>()
             && SceneManager.GetActiveScene().name == "Start", "return to menu");
         Assert.AreEqual(1f, Time.timeScale);
+#if !UNITY_EDITOR
+        var projectName = ModuleManager.GetModule<MainModule>().ProjectName;
+        var retainedAssets = AssetBundleManager.BundleLoadedAssets[projectName].Values
+            .SelectMany(bundle => bundle.Values).ToArray();
+        Assert.IsTrue(retainedAssets.OfType<RuntimeFSMController>().Any(asset => asset && asset.name == "GameStateManager"),
+            "Returning to the menu must preserve the shared game state machine.");
+        Assert.IsFalse(Resources.FindObjectsOfTypeAll<AudioClip>().Any(clip => clip && clip.name == "02"),
+            "The old arena's background music must be released after returning to the menu.");
+#endif
+    }
+
+#if !UNITY_EDITOR
+    [UnityTest]
+    public IEnumerator SettingsPreparesArenaPrefabsAndReturningToMenuReleasesThem()
+    {
+        SaveSession();
+        Time.timeScale = 1f;
+        yield return SceneManager.LoadSceneAsync("Main", LoadSceneMode.Single);
+        yield return WaitFor(() => Find<StartPanel>() && !Find<LoadingPanel>(), "main menu");
+
+        var projectName = ModuleManager.GetModule<MainModule>().ProjectName;
+        Find<StartPanel>().OnBtnStartClicked();
+        yield return WaitFor(() => Find<GameSettingPanel>() && !Find<LoadingPanel>(), "game settings");
+        yield return WaitFor(() => IsPrefabLoaded(projectName, "Snake") && IsPrefabLoaded(projectName, nameof(GamePanel)),
+            "arena prefabs to preload while settings is open");
+        Assert.AreEqual("Setting", SceneManager.GetActiveScene().name);
+        Assert.IsNull(Find<SnakeHead>());
+        Assert.IsNull(Find<GamePanel>());
+
+        Find<GameSettingPanel>().OnBtnBackToMenu();
+        yield return WaitFor(() => Find<StartPanel>() && !Find<LoadingPanel>(), "return from settings to menu");
+        Assert.IsFalse(IsPrefabLoaded(projectName, "Snake"));
+        Assert.IsFalse(IsPrefabLoaded(projectName, nameof(GamePanel)));
+    }
+
+    private static bool IsPrefabLoaded(string projectName, string prefabName) =>
+        AssetBundleManager.BundleLoadedAssets[projectName].Values.SelectMany(bundle => bundle.Values)
+            .OfType<GameObject>().Any(prefab => prefab && prefab.name == prefabName);
+#endif
+
+    private void SaveSession()
+    {
+        Assert.IsNull(ModuleManager.GetModule<MainModule>());
+        Assert.IsNull(FSMController.GetFSM("GameState"));
+        _savedHintPreference = PlayerPrefs.HasKey(ControlsHintSeenKey) ? PlayerPrefs.GetInt(ControlsHintSeenKey) : null;
+        _savedTimeScale = Time.timeScale;
+        _savedFrameRate = Application.targetFrameRate;
+        _ownsSession = true;
     }
 
     [UnityTearDown]

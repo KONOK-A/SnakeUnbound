@@ -82,6 +82,41 @@ public class EnemyShieldWindupPlayModeTests
     }
 
     [UnityTest]
+    public IEnumerator ChargeGraphCommitsToTheBlastAfterTheTargetLeaves()
+    {
+        using var audioPreferences = new GameAudioPreferences();
+        var center = new Vector2(1234f, 5678f);
+        _car = _module.LoadView<NormalSegment>();
+        _car.rigidBody.position = center + Vector2.up * 2.35f;
+        _car.transform.position = _car.rigidBody.position;
+        _car.rigidBody.constraints = RigidbodyConstraints2D.FreezeAll;
+        _enemy = _module.LoadView<Enemy_Shield>(nameof(Enemy_Shield), null, 1f, _car.transform, EnemyDrop.None, center);
+        _module.LoadController<GameController>().AddEnemyCount();
+        Physics2D.SyncTransforms();
+
+        var deadline = Time.realtimeSinceStartupAsDouble + 2d;
+        while (!Charging() && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
+        Assert.IsTrue(Charging(), "The real shield graph must enter Charge when the target approaches.");
+
+        var warning = _enemy.transform.Find("Blast Warning").GetComponent<SpriteRenderer>();
+        var hp = _car.Hp;
+        _car.rigidBody.position = center + Vector2.up * 18f;
+        _car.transform.position = _car.rigidBody.position;
+        Physics2D.SyncTransforms();
+        yield return new WaitForSeconds(.25f);
+        Assert.IsTrue(Charging(), "Losing the target during the fuse must not cancel the charge.");
+        Assert.IsTrue(warning.enabled);
+
+        deadline = Time.realtimeSinceStartupAsDouble + 2d;
+        while (_enemy.gameObject.activeSelf && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
+        Assert.IsFalse(_enemy.gameObject.activeSelf, "A committed charge must detonate and recycle the enemy.");
+        Assert.IsFalse(warning.enabled);
+        Assert.AreEqual(hp, _car.Hp);
+
+        bool Charging() => _enemy.fsmController.GetCurrentStateInfo(0)?.data.name == "Charge";
+    }
+
+    [UnityTest]
     public IEnumerator WarningMatchesBlastRadiusAndClearsOnDeathAndReuse()
     {
         using var audioPreferences = new GameAudioPreferences();

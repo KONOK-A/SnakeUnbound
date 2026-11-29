@@ -1,34 +1,23 @@
-﻿using System;
 using UnityEngine;
-using XFFSM;
 
-public class EnemyWait : FSMState
+public class EnemyWait : EnemyCombatState
 {
-    private EnemyBase _enemy;
+    private const string Recovering = "Recovering";
     private float _timer;
+
     public override void OnEnter()
     {
         base.OnEnter();
-        _enemy = transform.GetComponent<EnemyBase>();
-        if (_enemy == null)
-            throw new Exception("获取Enemy组件失败!");
-        _timer = 0;
-        controller.SetBool("Wait", true);
+        _timer = 0f;
+        controller.SetBool(Recovering, true);
     }
 
     public override void OnUpdate()
     {
         base.OnUpdate();
         _timer += Time.deltaTime;
-        if (_timer >= _enemy.waitTime)
-        {
-            controller.SetBool("Wait", false);
-        }
+        if (_timer >= Enemy.waitTime) controller.SetBool(Recovering, false);
     }
 
-    public override void OnFixedUpdate()
-    {
-        base.OnFixedUpdate();
-        _enemy.MoveForCombat(_enemy.AttackTarget.IsCombatHitbox());
-    }
+    public override void OnFixedUpdate() => Enemy.MoveForCombat(Enemy.AttackTarget.IsCombatHitbox());
 }

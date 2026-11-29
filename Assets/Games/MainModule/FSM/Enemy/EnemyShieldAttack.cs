@@ -14,7 +14,6 @@ public class EnemyShieldAttack : FSMState
     public override void OnEnter()
     {
         base.OnEnter();
-        controller.SetBool("AttackEnd",false);
         _enemy = transform.GetComponent<Enemy_Shield>();
         if (_enemy == null)
             throw new Exception("获取Enemy组件失败!");

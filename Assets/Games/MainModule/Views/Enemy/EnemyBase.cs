@@ -120,25 +120,28 @@ public abstract class EnemyBase : View
         AttackRange = overlapCheck is OverlapCircle2D circle ? circle.Radius : 0f;
         overlapCheck.enabled = false;
         if (weapon) weapon.SetCanAttack(false).Init();
-        fsmController.SetBool("CanAttack", false);
         var phase = unchecked((uint)GetInstanceID());
         _strafeSide = (phase & 2) == 0 ? -1 : 1;
         _nextDecisionAt = Time.timeAsDouble + DecisionInterval * (phase % 11) / 11d;
         var arena = param.Length > 4 ? param[4] as Collider2D : null;
         var bodyRadius = ((Vector2)GetComponent<Collider2D>().bounds.extents).magnitude;
-        _steering.Reset(arena, gameObject.layer, GetSteeringRadius(bodyRadius) + .08f, _strafeSide);
+        _steering.Reset(arena, gameObject.layer, GetSteeringRadius(bodyRadius) + .08f, _strafeSide, phase);
     }
     protected virtual void Update()
     {
-        fsmController.SetFloat("Hp",Hp);
-        if (Time.timeScale == 0f) return;
+        if (Time.timeScale > 0f) UpdateHitFlash(Time.timeAsDouble);
+    }
+
+    internal bool TryEvaluateEngagement(out bool canEngage)
+    {
+        canEngage = false;
         var now = Time.timeAsDouble;
-        UpdateHitFlash(now);
-        if (!fsmController.isActiveAndEnabled || now < _nextDecisionAt) return;
+        if (now < _nextDecisionAt || Time.timeScale == 0f || !isActiveAndEnabled) return false;
 
         _nextDecisionAt = now + DecisionInterval;
         SelectCombatTargets(now);
-        fsmController.SetBool("CanAttack", AttackTarget && (!weapon || weapon.enabled));
+        canEngage = AttackTarget && (!weapon || weapon.enabled);
+        return true;
     }
 
     protected virtual float GetSteeringRadius(float bodyRadius) => bodyRadius;

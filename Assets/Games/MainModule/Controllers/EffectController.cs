@@ -1,9 +1,12 @@
+using System.Collections.Generic;
 using UnityEngine;
 using XFABManager;
 using XFGameFramework;
 
 public class EffectController : Controller
 {
+    private readonly Dictionary<string, GameObject> _prefabs = new();
+
     /// <summary>
     /// 显示一个特效
     /// </summary>
@@ -34,7 +37,7 @@ public class EffectController : Controller
     public GameObject ShowEffect(string effectName, Vector3 position, float time = 2)
     {
         if(string.IsNullOrEmpty(effectName)) return null;
-        GameObject effect = GameObjectLoader.Load(Module.ProjectName,effectName);
+        GameObject effect = GameObjectLoader.Load(LoadPrefab(effectName));
         Show(position,time,effect);
         return effect;
     }
@@ -46,18 +49,31 @@ public class EffectController : Controller
     public GameObject ShowEffect(string effectName, Transform parent)
     {
         if(string.IsNullOrEmpty(effectName)) return null;
-        GameObject effect = GameObjectLoader.Load(Module.ProjectName,effectName,parent);
+        GameObject effect = GameObjectLoader.Load(LoadPrefab(effectName), parent);
         if(effect == null) return null;
         effect.SetActive(true);
         effect.transform.localPosition = Vector3.zero;
         return effect;
     }
     
+    private GameObject LoadPrefab(string effectName)
+    {
+        if (_prefabs.TryGetValue(effectName, out var prefab) && prefab) return prefab;
+
+        prefab = AssetBundleManager.LoadAsset<GameObject>(Module.ProjectName, effectName);
+        if (prefab) _prefabs[effectName] = prefab;
+        return prefab;
+    }
+
     private static void Show(Vector3 position, float time, GameObject effect)
     {
         if(effect == null) return;
         effect.SetActive(true);
         effect.transform.position = position;
-        TimerManager.DelayInvoke(() => GameObjectLoader.UnLoad(effect),time);
+        if (!effect.TryGetComponent<EffectLifetime>(out var lifetime))
+        {
+            lifetime = effect.AddComponent<EffectLifetime>();
+        }
+        lifetime.RecycleAfter(time);
     }
 }

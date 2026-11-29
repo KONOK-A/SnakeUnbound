@@ -129,13 +129,14 @@ MonoBehaviour:
   damage: 4
   parallelTargetCount: 1
   bulletSpeed: 17
-  bulletName: PlayerBullet
+  bulletName: PlayerShot
   currentEnemy: {fileID: 0}
   bulletExistTime: 5
   canAttack: 1
   gunPos:
   - {fileID: 6664435053972770516}
   bulletCount: 7
+  angleBetweenPellets: 6.5
 --- !u!1 &6584971506336245041
 GameObject:
   m_ObjectHideFlags: 0
