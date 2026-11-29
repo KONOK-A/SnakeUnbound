@@ -46,6 +46,7 @@ public class SnakeHead : SnakeBase
 
     public bool InputDisable { get; set; }
     internal bool IsApproachingBoundary { get; private set; }
+    internal float CarriageBlastDamageScale { get; set; } = 1f;
     public float Speed => speed * _multiplier;
     private GameController GameController => Module.LoadController<GameController>();
 
@@ -57,6 +58,7 @@ public class SnakeHead : SnakeBase
     {
         base.OnLoaded(param);
         Type = SegmentType.Head;
+        CarriageBlastDamageScale = 1f;
         InputDisable = false;
         _angle = 0;
         _multiplier = 1;

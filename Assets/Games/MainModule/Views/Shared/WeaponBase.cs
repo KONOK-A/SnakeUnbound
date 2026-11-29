@@ -8,6 +8,7 @@ using XFGameFramework.Overlap;
 public abstract class WeaponBase : EquipBase
 {
     private const int ScanPhaseCount = 17;
+    private const double ShotClockTolerance = 1e-7;
     private static readonly Collider2D[] ScanHits = new Collider2D[100];
 
     public float firingRate;
@@ -20,8 +21,10 @@ public abstract class WeaponBase : EquipBase
     public float bulletExistTime;
     public bool canAttack;
     public Transform[] gunPos;
-    protected float CurrentSeconds;
+    protected double CurrentSeconds;
     protected OverlapBase2D OverlapCheck;
+    private bool _aimedOnPreviousUpdate;
+    private bool _aimedOnCurrentUpdate;
     private EnemyBase _enemyOwner;
     private AudioController.SoundGroup _shotGroup;
     private int _soundEmitterId;
@@ -31,6 +34,7 @@ public abstract class WeaponBase : EquipBase
     private double _nextScanAt;
 
     internal bool UsesScheduledTargetScan => _targetCircle != null;
+    internal float ProjectileDamageScale { private get; set; } = 1f;
 
     private void Awake()
     {
@@ -46,6 +50,9 @@ public abstract class WeaponBase : EquipBase
     protected override void OnDisable()
     {
         base.OnDisable();
+        _aimedOnCurrentUpdate = false;
+        // A pooled parent can reactivate this gun without calling OnLoaded again.
+        if (!gameObject.activeInHierarchy) CurrentSeconds = 0d;
         if (!_targetCircle) return;
         _targetCollider = null;
         currentEnemy = null;
@@ -55,7 +62,8 @@ public abstract class WeaponBase : EquipBase
     {
         base.OnLoaded(param);
         currentEnemy = null;
-        CurrentSeconds = 0f;
+        CurrentSeconds = 0d;
+        _aimedOnCurrentUpdate = false;
         var enemy = GetComponentInParent<EnemyBase>(true);
         _enemyOwner = enemy && enemy.weapon == this ? enemy : null;
         _shotGroup = _enemyOwner ? AudioController.SoundGroup.EnemyWeapon : AudioController.SoundGroup.PlayerWeapon;
@@ -70,15 +78,21 @@ public abstract class WeaponBase : EquipBase
 
     protected void SpawnProjectile(Vector3 position, Vector2 direction)
     {
-        Module.LoadController<ProjectileController>().Spawn(bulletName, position, direction, bulletSpeed, damage, bulletExistTime);
+        Module.LoadController<ProjectileController>().Spawn(bulletName, position, direction, bulletSpeed,
+            damage * ProjectileDamageScale, bulletExistTime);
     }
 
     protected bool TryGetShotDirection(out Vector2 direction)
     {
         direction = Vector2.zero;
-        if (Time.deltaTime <= 0f || firingRate <= 0f) return false;
+        var deltaTime = Time.deltaTime;
+        if (deltaTime <= 0f) return false;
 
-        CurrentSeconds += Time.deltaTime;
+        _aimedOnPreviousUpdate = _aimedOnCurrentUpdate;
+        _aimedOnCurrentUpdate = false;
+        if (!(firingRate > 0f)) return false;
+
+        CurrentSeconds += deltaTime;
         if (!canAttack)
         {
             transform.localRotation = Quaternion.identity;
@@ -216,7 +230,12 @@ public abstract class WeaponBase : EquipBase
         direction = offset.normalized;
         if (direction == Vector2.zero) return false;
         transform.up = direction;
-        if (CurrentSeconds < 1f / firingRate) return false;
+        var interval = 1d / firingRate;
+        if (CurrentSeconds + ShotClockTolerance < interval)
+        {
+            _aimedOnCurrentUpdate = true;
+            return false;
+        }
 
         if (_enemyOwner)
         {
@@ -228,19 +247,26 @@ public abstract class WeaponBase : EquipBase
             }
         }
 
-        CurrentSeconds = 0f;
+        _aimedOnCurrentUpdate = true;
+        // Preserve sub-frame timing during continuous fire. After a break or a missed
+        // volley, start a full cooldown so reacquiring a target never releases a backlog.
+        CurrentSeconds = _aimedOnPreviousUpdate && CurrentSeconds + ShotClockTolerance < 2d * interval
+            ? Math.Max(0d, CurrentSeconds - interval)
+            : 0d;
         return true;
     }
 
     public virtual WeaponBase Init()
     {
-        CurrentSeconds = 1.0f / firingRate;
+        CurrentSeconds = firingRate > 0f ? 1d / firingRate : 0d;
+        _aimedOnCurrentUpdate = false;
         return this;
     }
 
     public virtual WeaponBase SetCanAttack(bool b)
     {
         canAttack = b;
+        if (!b) _aimedOnCurrentUpdate = false;
         return this;
     }
 }

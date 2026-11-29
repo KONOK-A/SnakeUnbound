@@ -8,7 +8,7 @@ public class EnemyRocketShell : Bullet
     public float explodeRange;
     [Tooltip("爆炸特效")]
     public string effect;
-    private readonly ExplosionDamage<SnakeBase> _blast = new(static (segment, damage) => segment.OnDamage(damage));
+    private readonly ExplosionDamage<SnakeBase> _blast = new(static (segment, damage) => segment.TakeEnemyBlast(damage));
 
     public override void Close()
     {

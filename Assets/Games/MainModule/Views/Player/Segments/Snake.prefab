@@ -285,7 +285,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8061500584928636508, guid: 8ae609d291a427543af2b1a31cd2548d, type: 3}
       propertyPath: firingRate
-      value: 11
+      value: 10
       objectReference: {fileID: 0}
     - target: {fileID: 8061500584928636508, guid: 8ae609d291a427543af2b1a31cd2548d, type: 3}
       propertyPath: gunPos.Array.size

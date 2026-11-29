@@ -31,6 +31,8 @@ public class GameController : Controller
     private const string HpAddParamKey = "MainModule.GameSettings.HpAddParam";
     private const float DefaultGenerateParam = 1.3f;
     private const float DefaultHpAddParam = 0.02f;
+    private const int DefaultWaveLimit = 180;
+    private const int DefaultEnemyLimit = 200;
     private static readonly string[] StartPrefabs = { nameof(StartPanel) };
     private static readonly string[] SettingsPrefabs = { nameof(GameSettingPanel) };
     private static readonly string[] ArenaPrefabs = { "Snake", nameof(GamePanel) };
@@ -79,6 +81,16 @@ public class GameController : Controller
     public int MaxEnemyGenerateCount => GetGameModel().MaxEnemyGenerateCount;
     public float GenerateParam => GetGameModel().GenerateParam;
     public float HpAddParam => GetGameModel().HpAddParam;
+    internal bool UsesStandardSettings
+    {
+        get
+        {
+            var settings = GetGameModel();
+            return settings.GenerateParam == DefaultGenerateParam && settings.HpAddParam == DefaultHpAddParam
+                && settings.MaxEnemyGenerateCount == DefaultWaveLimit && settings.MaxEnemyCount == DefaultEnemyLimit;
+        }
+    }
+
     public void AddEnemyCount()
     {
         GetGameModel().CurrentEnemies += 1;
@@ -114,8 +126,8 @@ public class GameController : Controller
     public void LoadGameSettings()
     {
         SetGenerateParam(PlayerPrefs.GetFloat(GenerateParamKey, DefaultGenerateParam));
-        SetMaxEnemyGenerateCount(PlayerPrefs.GetInt(MaxEnemyGenerateCountKey, 180));
-        SetMaxEnemyCount(PlayerPrefs.GetInt(MaxEnemyCountKey, 200));
+        SetMaxEnemyGenerateCount(PlayerPrefs.GetInt(MaxEnemyGenerateCountKey, DefaultWaveLimit));
+        SetMaxEnemyCount(PlayerPrefs.GetInt(MaxEnemyCountKey, DefaultEnemyLimit));
         SetHpAddParam(PlayerPrefs.GetFloat(HpAddParamKey, DefaultHpAddParam));
     }
 

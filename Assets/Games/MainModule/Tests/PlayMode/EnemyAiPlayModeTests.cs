@@ -1,15 +1,19 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using XFGameFramework;
+using XFGameFramework.Overlap;
 using Object = UnityEngine.Object;
 
 public class EnemyAiPlayModeTests
 {
+    private delegate bool TryGetShotDirection(out Vector2 direction);
+
     private static readonly Vector2 Origin = new(1200f, 2400f);
     private readonly List<GameObject> _instances = new();
     private MainModule _module;
@@ -37,6 +41,150 @@ public class EnemyAiPlayModeTests
         Time.timeScale = _timeScale;
         yield return null;
         _module.RemoveController<AudioController>();
+    }
+
+    [UnityTest]
+    public IEnumerator OpeningEnemyShotgunChangesRealPelletsAndReturnsToItsAuthoredPatternOnReuse()
+    {
+        var snake = LoadSnake(Origin + Vector2.right * 3f);
+        var enemy = LoadEnemy<Enemy_ShotGun>(snake, Origin);
+        var pattern = typeof(Enemy_ShotGun).GetMethod("SetOpeningPattern", BindingFlags.Instance | BindingFlags.NonPublic);
+        var simulationMode = Physics2D.simulationMode;
+        enemy.fsmController.enabled = false;
+        enemy.weapon.canAttack = false;
+        try
+        {
+            yield return null; // XF initializes the weapon on the nested object at Start.
+            Physics2D.simulationMode = SimulationMode2D.Script;
+            var player = Track(_module.LoadView<ShotGun>("ShotGun"));
+            pattern.Invoke(enemy, new object[] { 1f });
+            AssertEnemyPelletHit((ShotGun)enemy.weapon, snake, 15f, 2f);
+            foreach (var pellet in FireAndVerifyVolley(player, "PlayerShot", 6.5f, 4f))
+                pellet.Close();
+
+            enemy.Close();
+            var reused = LoadEnemy<Enemy_ShotGun>(snake, Origin);
+            Assert.AreSame(enemy, reused, "The spawn must exercise the same pooled enemy and weapon.");
+            AssertEnemyPelletHit((ShotGun)reused.weapon, snake, 5f, 2f);
+        }
+        finally
+        {
+            Physics2D.simulationMode = simulationMode;
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator OpeningProjectileBoostIsResetWhenEnemyReentersTheArenaFromThePool()
+    {
+        var snake = LoadSnake(Origin + Vector2.right * 4f);
+        var enemy = LoadEnemy<Enemy_MachineGun>(snake, Origin);
+        enemy.fsmController.enabled = false;
+        yield return null; // Let XF initialize the nested weapon.
+        var scale = typeof(WeaponBase).GetProperty("ProjectileDamageScale", BindingFlags.Instance | BindingFlags.NonPublic);
+        scale.SetValue(enemy.weapon, 1.2f);
+        AssertMachineGunProjectileDamage(enemy.weapon, 1.2f);
+
+        enemy.Close();
+        var reused = LoadEnemy<Enemy_MachineGun>(snake, Origin);
+        Assert.AreSame(enemy, reused);
+        AssertMachineGunProjectileDamage(reused.weapon, 1f);
+    }
+
+    private void AssertMachineGunProjectileDamage(WeaponBase gun, float damage)
+    {
+        var shoot = typeof(MachineGun).GetMethod("Shoot", BindingFlags.Instance | BindingFlags.NonPublic);
+        shoot.Invoke(gun, new object[] { Vector2.right });
+        var projectile = Object.FindObjectsByType<EnemyBullet>(FindObjectsSortMode.None)
+            .Single(candidate => candidate.Module == _module);
+        Track(projectile);
+        var projectileDamage = typeof(Bullet).GetField("Damage", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That((float)projectileDamage.GetValue(projectile), Is.EqualTo(damage).Within(.001f));
+        projectile.Close();
+    }
+
+    private void AssertEnemyPelletHit(ShotGun gun, SnakeHead target, float spacing, float damage)
+    {
+        var pellets = FireAndVerifyVolley(gun, "EnemyShot", spacing, damage);
+        var center = pellets[3];
+        foreach (var pellet in pellets)
+            if (pellet != center) pellet.Close();
+
+        var hull = target.GetComponent<Collider2D>();
+        center.transform.position = hull.bounds.center;
+        center.selfCollider.enabled = true;
+        Physics2D.SyncTransforms();
+        Assert.IsTrue(hull.Distance(center.selfCollider).isOverlapped);
+        var before = target.Hp;
+        Assert.IsTrue(Physics2D.Simulate(Time.fixedDeltaTime));
+        Assert.IsFalse(center.gameObject.activeSelf, "The emitted EnemyShot should make real contact.");
+        Assert.That(target.Hp, Is.EqualTo(before - damage).Within(.001f));
+    }
+
+    private Bullet[] FireAndVerifyVolley(ShotGun gun, string assetName, float spacing, float damage)
+    {
+        var shoot = typeof(ShotGun).GetMethod("Shoot", BindingFlags.Instance | BindingFlags.NonPublic);
+        var pelletDamage = typeof(Bullet).GetField("Damage", BindingFlags.Instance | BindingFlags.NonPublic);
+        shoot.Invoke(gun, new object[] { gun.bulletCount, Vector2.right });
+        var pellets = Object.FindObjectsByType<Bullet>(FindObjectsSortMode.None)
+            .Where(pellet => pellet.Module == _module)
+            .OrderBy(pellet => Vector2.SignedAngle(Vector2.right, pellet.transform.up)).ToArray();
+        foreach (var pellet in pellets)
+            if (!_instances.Contains(pellet.gameObject)) Track(pellet);
+
+        Assert.That(pellets, Has.Length.EqualTo(7));
+        for (var index = 0; index < pellets.Length; index++)
+        {
+            var pellet = pellets[index];
+            Assert.That(pellet.name, Does.StartWith(assetName));
+            Assert.That(Vector2.SignedAngle(Vector2.right, pellet.transform.up),
+                Is.EqualTo((index - 3) * spacing).Within(.01f));
+            Assert.That((float)pelletDamage.GetValue(pellet), Is.EqualTo(damage).Within(.001f));
+        }
+        return pellets;
+    }
+
+    [UnityTest]
+    public IEnumerator EnemyRocketReducesEarlyCarriageBlastDamageWithoutProtectingTheHead()
+    {
+        var snake = LoadSnake(Origin);
+        var car = Track(_module.LoadView<NormalSegment>());
+        car.HeadSegment = snake;
+        car.Index = 1;
+        snake.Segments.Add(car);
+        MoveTo(car.rigidBody, Origin + 1.25f * Vector2.right);
+        car.rigidBody.constraints = RigidbodyConstraints2D.FreezeAll;
+        var scale = typeof(SnakeHead).GetProperty("CarriageBlastDamageScale", BindingFlags.Instance | BindingFlags.NonPublic);
+        var simulationMode = Physics2D.simulationMode;
+        try
+        {
+            Physics2D.simulationMode = SimulationMode2D.Script;
+            CheckImpact(.4f);
+            Assert.IsTrue(Physics2D.Simulate(Time.fixedDeltaTime));
+            CheckImpact(1f);
+        }
+        finally
+        {
+            Physics2D.simulationMode = simulationMode;
+        }
+        yield return null;
+
+        void CheckImpact(float carriageScale)
+        {
+            const float damage = 5f;
+            scale.SetValue(snake, carriageScale);
+            var rocket = Track(_module.LoadView<EnemyRocketShell>());
+            rocket.transform.position = snake.GetComponent<Collider2D>().bounds.center;
+            rocket.selfCollider.enabled = true;
+            rocket.InitWithData(Vector2.up, 0f, damage, 2f);
+            Physics2D.SyncTransforms();
+            var headHealth = snake.Hp;
+            var bodyHealth = car.Hp;
+
+            Assert.IsTrue(Physics2D.Simulate(Time.fixedDeltaTime));
+            Assert.IsFalse(rocket.gameObject.activeSelf, "The rocket must hit the head and explode.");
+            Assert.That(snake.Hp, Is.EqualTo(headHealth - damage).Within(.001f));
+            Assert.That(car.Hp, Is.EqualTo(bodyHealth - damage * carriageScale).Within(.001f));
+        }
     }
 
     [UnityTest]
@@ -449,7 +597,7 @@ public class EnemyAiPlayModeTests
         var snake = LoadSnake(Origin);
         var rocket = LoadEnemy<Enemy_RocketGun>(snake, Origin + Vector2.left * 5f);
         var shotClock = typeof(WeaponBase).GetField("CurrentSeconds", BindingFlags.Instance | BindingFlags.NonPublic);
-        shotClock.SetValue(rocket.weapon, .4f);
+        shotClock.SetValue(rocket.weapon, .4d);
         var state = new EnemyAttack { controller = rocket.fsmController };
 
         state.OnEnter();
@@ -457,7 +605,62 @@ public class EnemyAiPlayModeTests
         state.OnExit();
         Assert.IsFalse(rocket.weapon.canAttack);
         state.OnEnter();
-        Assert.AreEqual(.4f, (float)shotClock.GetValue(rocket.weapon), "Leaving cover must not grant a free shot.");
+        Assert.AreEqual(.4d, (double)shotClock.GetValue(rocket.weapon), "Leaving cover must not grant a free shot.");
+    }
+
+    [Test]
+    public void PooledSnakeResetsItsNestedHeadGunCooldown()
+    {
+        var snake = Track(_module.LoadView<SnakeHead>("Snake"));
+        var gun = snake.GetComponentInChildren<HeadGun>();
+        var shotClock = typeof(WeaponBase).GetField("CurrentSeconds", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        Assert.AreEqual(10f, gun.firingRate);
+        Assert.AreEqual(3f, gun.damage);
+        Assert.AreEqual(2, gun.gunPos.Length);
+        shotClock.SetValue(gun, .09d);
+
+        snake.Close();
+        var reused = _module.LoadView<SnakeHead>("Snake");
+        if (reused != snake) Track(reused);
+        Assert.AreSame(snake, reused);
+        Assert.AreEqual(0d, (double)shotClock.GetValue(gun));
+    }
+
+    [UnityTest]
+    public IEnumerator HeadGunKeepsTenVolleysPerSecondAtFiftyFiveFramesPerSecond()
+    {
+        var snake = LoadSnake(Origin);
+        var gun = snake.GetComponentInChildren<HeadGun>();
+        var target = Track(new GameObject("Cadence Target").AddComponent<BoxCollider2D>());
+        target.transform.position = gun.transform.position + Vector3.right * 4f;
+        var overlap = gun.GetComponent<OverlapBase2D>();
+        overlap.Running = false;
+        overlap.Results.Clear();
+        overlap.Results.Add(new OverlapHit<Collider2D> { collider = target });
+        gun.currentEnemy = target.transform;
+        var tryShot = (TryGetShotDirection)typeof(WeaponBase)
+            .GetMethod("TryGetShotDirection", BindingFlags.Instance | BindingFlags.NonPublic)
+            .CreateDelegate(typeof(TryGetShotDirection), gun);
+
+        var previousCaptureStep = Time.captureDeltaTime;
+        const int frames = 55;
+        var volleys = 0;
+        try
+        {
+            Time.captureDeltaTime = 1f / frames;
+            for (var i = 0; i < frames; i++)
+            {
+                yield return null;
+                if (tryShot(out _)) volleys++;
+            }
+        }
+        finally
+        {
+            Time.captureDeltaTime = previousCaptureStep;
+        }
+
+        Assert.AreEqual(10, volleys);
     }
 
     private SnakeHead LoadSnake(Vector2 position)

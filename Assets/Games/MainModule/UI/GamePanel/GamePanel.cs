@@ -17,6 +17,7 @@ public class GamePanel : Panel
    [SerializeField] private Text waveStatusText;
    [SerializeField] private GameObject controlsHint;
    [SerializeField] private GameObject boundaryWarning;
+   [SerializeField] private OpeningCarrierMarker openingCarrierMarker;
    private int _seconds;
    private int _wave;
    private int _secondsUntilWave;
@@ -37,6 +38,7 @@ public class GamePanel : Panel
       foodPickupText.text = $"食物 · 车头生命 +{Food.HealAmount}";
       controlsHint.SetActive(PlayerPrefs.GetInt(ControlsHintSeenKey, 0) == 0);
       boundaryWarning.SetActive(false);
+      ClearOpeningCarrier();
    }
 
    public GamePanel SetPlayer(SnakeHead snakeHead)
@@ -44,6 +46,12 @@ public class GamePanel : Panel
       _snakeHead = snakeHead;
       return this;
    }
+
+   internal void ShowOpeningCarrier(EnemyBase enemy, int enemyType) =>
+      openingCarrierMarker.Show(enemy, enemyType);
+
+   internal void ClearOpeningCarrier() => openingCarrierMarker.Clear();
+
    internal void SetWaveStatus(int wave, int secondsUntilWave)
    {
       if (_wave == wave && _secondsUntilWave == secondsUntilWave) return;
@@ -75,7 +83,7 @@ public class GamePanel : Panel
          }
 
          segCountText.text = $"{_snakeHead.Segments.Count} 节";
-         headHpText.text = _snakeHead.Hp.ToString(CultureInfo.InvariantCulture);
+         headHpText.text = Mathf.CeilToInt(_snakeHead.Hp).ToString(CultureInfo.InvariantCulture);
          headSpeedText.text = _snakeHead.Speed.ToString("F1", CultureInfo.InvariantCulture);
       }
 

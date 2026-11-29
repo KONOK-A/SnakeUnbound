@@ -69,6 +69,93 @@ public class GameWaveSpawnPlayModeTests
     }
 
     [UnityTest]
+    public IEnumerator StandardFourthWaveSpacesRealArrivalsUsingItsRetainedSlots()
+    {
+        yield return BeginArenaLoad();
+        yield return WaitFor(() => Object.FindFirstObjectByType<GamePanel>(), "game HUD");
+        var head = Object.FindFirstObjectByType<SnakeHead>();
+        head.GetComponentInChildren<HeadGun>().enabled = false;
+        head.enabled = false;
+        head.rigidBody.linearVelocity = Vector2.zero;
+        head.rigidBody.simulated = false;
+
+        _game.SetGenerateParam(1.3f);
+        _game.SetHpAddParam(.02f);
+        _game.SetMaxEnemyGenerateCount(180);
+        _game.SetMaxEnemyCount(200);
+        var arena = ModuleManager.GetModule<MainModule>().LoadController<ArenaController>();
+        var type = typeof(ArenaController);
+        var queue = (ICollection)type.GetField("_pendingEnemies", PrivateInstance).GetValue(arena);
+        var nextSpawn = type.GetField("_nextSpawnAt", PrivateInstance);
+        var wave = type.GetField("_waves", PrivateInstance);
+        var advance = type.GetMethod("QueueNextWave", PrivateInstance);
+        var carriageScale = typeof(SnakeHead).GetProperty("CarriageBlastDamageScale", PrivateInstance);
+        var baseHealth = typeof(EnemyBase).GetField("hp", PrivateInstance);
+        yield return WaitFor(() => queue.Count == 0, "the three opening arrivals");
+
+        var openingEnemies = Object.FindObjectsByType<EnemyBase>(FindObjectsSortMode.None);
+        wave.SetValue(arena, 3);
+        advance.Invoke(arena, null);
+        Assert.That(queue.Count, Is.EqualTo(13));
+        Assert.That(nextSpawn.GetValue(arena), Is.EqualTo(0d), "The initial slot has no pacing delay.");
+        Assert.That((float)carriageScale.GetValue(head), Is.EqualTo(.4f).Within(.00001f));
+        yield return WaitFor(() => queue.Count == 12, "the first fourth-wave arrival");
+        var first = (double)nextSpawn.GetValue(arena);
+        Assert.That(first, Is.GreaterThan(Time.timeAsDouble));
+        var earlyEnemy = Object.FindObjectsByType<EnemyBase>(FindObjectsSortMode.None).Except(openingEnemies).Single();
+        earlyEnemy.fsmController.enabled = false;
+        var earlyHealth = earlyEnemy.Hp;
+        Assert.That(earlyHealth, Is.EqualTo(.6f * (float)baseHealth.GetValue(earlyEnemy)).Within(.00001f));
+        yield return WaitFor(() => queue.Count == 11, "the second fourth-wave arrival");
+        var second = (double)nextSpawn.GetValue(arena);
+        Assert.That(second - first, Is.InRange(.9d - .00001d, 1.5d));
+
+        var earlyEnemies = Object.FindObjectsByType<EnemyBase>(FindObjectsSortMode.None);
+        wave.SetValue(arena, 16);
+        advance.Invoke(arena, null);
+        Assert.That((float)carriageScale.GetValue(head), Is.EqualTo(1f).Within(.00001f));
+        var pending = queue.Count;
+        yield return WaitFor(() => queue.Count == pending - 1, "the first restored-strength arrival");
+        var lateEnemy = Object.FindObjectsByType<EnemyBase>(FindObjectsSortMode.None).Except(earlyEnemies).Single();
+        Assert.That(lateEnemy.Hp, Is.EqualTo((float)baseHealth.GetValue(lateEnemy)).Within(.00001f));
+        Assert.That(earlyEnemy.Hp, Is.EqualTo(earlyHealth), "Later waves do not change existing enemy health.");
+    }
+
+    [UnityTest]
+    public IEnumerator WaveIntervalStopsIncreasingAtItsFirstCap()
+    {
+        yield return BeginArenaLoad();
+        yield return WaitFor(() => Object.FindFirstObjectByType<GamePanel>(), "game HUD");
+
+        _game.SetGenerateParam(1.3f);
+        _game.SetMaxEnemyGenerateCount(180);
+        var arena = ModuleManager.GetModule<MainModule>().LoadController<ArenaController>();
+        var type = typeof(ArenaController);
+        var wave = type.GetField("_waves", PrivateInstance);
+        var firstCap = type.GetField("_firstCappedWave", PrivateInstance);
+        var nextWave = type.GetField("_nextWaveAt", PrivateInstance);
+        var queue = (ICollection)type.GetField("_pendingEnemies", PrivateInstance).GetValue(arena);
+        var advance = type.GetMethod("QueueNextWave", PrivateInstance);
+
+        Assert.That(firstCap.GetValue(arena), Is.EqualTo(0));
+        wave.SetValue(arena, 22);
+        VerifyNextWave(176, 89d, 0);
+        VerifyNextWave(180, 92d, 24);
+
+        wave.SetValue(arena, 29);
+        VerifyNextWave(180, 92d, 24);
+
+        void VerifyNextWave(int slots, double interval, int cappedAt)
+        {
+            var startsAt = Time.timeAsDouble;
+            advance.Invoke(arena, null);
+            Assert.That(queue.Count, Is.EqualTo(slots));
+            Assert.That(firstCap.GetValue(arena), Is.EqualTo(cappedAt));
+            Assert.That((double)nextWave.GetValue(arena) - startsAt, Is.EqualTo(interval).Within(.00001d));
+        }
+    }
+
+    [UnityTest]
     public IEnumerator NewRunStartsDirectlyAndRetryWaitsForTheArenaToFadeIn()
     {
         yield return BeginArenaLoad();

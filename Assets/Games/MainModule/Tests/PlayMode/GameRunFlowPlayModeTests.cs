@@ -49,6 +49,10 @@ public class GameRunFlowPlayModeTests
         yield return WaitFor(() => Find<GameSettingPanel>() && !Find<LoadingPanel>(), "game settings");
         Assert.That(fsm.GetCurrentStateInfo(0).data.name, Is.EqualTo("Settings"));
         Assert.IsNull(Find<GamePanel>());
+        game.SetGenerateParam(1.3f);
+        game.SetHpAddParam(.02f);
+        game.SetMaxEnemyGenerateCount(180);
+        game.SetMaxEnemyCount(200);
         game.SetGameState(GameState.Game);
         yield return WaitFor(() => Find<GamePanel>() && Find<SnakeHead>() && !Find<LoadingPanel>(), "first run");
 
@@ -58,7 +62,7 @@ public class GameRunFlowPlayModeTests
         var hint = hud.transform.Find("FirstRunControls").gameObject;
         var warning = hud.transform.Find("BoundaryWarning").gameObject;
         Assert.AreEqual("00:00", hud.timeText.text);
-        Assert.AreEqual("第 1 波  ·  下波 00:23", wave.text);
+        Assert.AreEqual("第 1 波  ·  下波 00:18", wave.text);
         Assert.IsTrue(hint.activeInHierarchy);
         Assert.IsFalse(warning.activeInHierarchy);
 
@@ -90,7 +94,7 @@ public class GameRunFlowPlayModeTests
         yield return WaitFor(() => !hint.activeSelf, "first-run hint to expire");
         Assert.AreEqual(1, PlayerPrefs.GetInt(ControlsHintSeenKey));
         yield return WaitFor(() => wave.text.StartsWith("第 2 波", StringComparison.Ordinal), "second wave");
-        Assert.AreEqual("第 2 波  ·  下波 00:26", wave.text);
+        Assert.AreEqual("第 2 波  ·  下波 00:23", wave.text);
         Time.timeScale = 1f;
 
         var arena = GameObject.Find("Border").GetComponent<PolygonCollider2D>();
@@ -129,7 +133,7 @@ public class GameRunFlowPlayModeTests
         var retryHud = Find<GamePanel>();
         Assert.AreEqual(1000f, Find<SnakeHead>().Hp);
         Assert.AreEqual("00:00", retryHud.timeText.text);
-        Assert.AreEqual("第 1 波  ·  下波 00:23", Label(retryHud, "WaveStatus").text);
+        Assert.AreEqual("第 1 波  ·  下波 00:18", Label(retryHud, "WaveStatus").text);
         Assert.IsFalse(retryHud.transform.Find("FirstRunControls").gameObject.activeSelf);
         Assert.AreEqual(1f, Time.timeScale);
 

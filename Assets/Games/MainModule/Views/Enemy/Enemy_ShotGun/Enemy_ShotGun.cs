@@ -7,6 +7,18 @@ public class Enemy_ShotGun : EnemyBase
     internal override float AttackEntryRatio => .7f;
     internal override float PreferredRangeRatio => .66f;
 
+    public override void OnLoaded(params object[] param)
+    {
+        base.OnLoaded(param);
+        SetOpeningPattern(0f);
+    }
+
+    internal void SetOpeningPattern(float opening)
+    {
+        // A wider fan keeps the opening burst dangerous up close and easier to dodge at range.
+        ((ShotGun)weapon).SetExtraSpread(10f * opening);
+    }
+
     protected override Vector2 GetAttackVelocity(Vector2 toward, float distance)
     {
         var targetBody = AttackTarget.attachedRigidbody;

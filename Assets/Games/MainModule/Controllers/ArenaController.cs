@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using Unity.Cinemachine;
@@ -11,10 +12,14 @@ public sealed class ArenaController : Controller
 {
     private const int EquipmentDropPercent = 30;
     private const int FoodDropPercent = 10;
+    private const int MachineGunType = 0;
+    private const int ShieldType = 3;
     private const float SpawnClearance = 2.5f;
     private const float SpawnDistanceSpread = 4f;
     private const float MaxSpawnDistance = 30f;
     private const int SpawnPositionAttempts = 24;
+    private const float SpawnInterval = .2f;
+    private const float MaxOpeningSpawnInterval = .9f;
 
     private static readonly string[] EnemyPrefabs =
     {
@@ -26,13 +31,17 @@ public sealed class ArenaController : Controller
     private Collider2D _playArea;
     private SnakeHead _head;
     private double _nextWaveAt;
+    private double _nextSpawnAt;
+    private float _opening;
+    private float _spawnSpacing;
+    private float _enemyHullMultiplier = 1f;
     private int _waves;
+    private int _firstCappedWave;
     private Coroutine _spawnRoutine;
     private GamePanel _gamePanel;
     private AudioPlayer _audioPlayer;
-    private bool _atWaveLimit;
     private ContactFilter2D _spawnFilter;
-    private readonly WaitForSeconds _spawnInterval = new(.2f);
+    private readonly WaitForSeconds _spawnInterval = new(SpawnInterval);
     private readonly Queue<EnemyInfo> _pendingEnemies = new();
     private readonly Collider2D[] _spawnObstacle = new Collider2D[1];
     private readonly PickupRetention _pickupRetention = new();
@@ -51,7 +60,7 @@ public sealed class ArenaController : Controller
         _game = Module.LoadController<GameController>();
         _scenes = Module.LoadController<SceneController>();
         _waves = 0;
-        _atWaveLimit = false;
+        _firstCappedWave = 0;
         _game.SetEnemyCount(0);
         InitializeArena();
     }
@@ -84,7 +93,11 @@ public sealed class ArenaController : Controller
         _pendingEnemies.Clear();
         _spawnObstacle[0] = null;
         _pickupRetention.Reset();
-        if (_gamePanel) _gamePanel.Close();
+        if (_gamePanel)
+        {
+            _gamePanel.ClearOpeningCarrier();
+            _gamePanel.Close();
+        }
         _gamePanel = null;
         if (_audioPlayer) _audioPlayer.Stop(StopType.Play);
         _audioPlayer = null;
@@ -141,23 +154,34 @@ public sealed class ArenaController : Controller
     private void QueueNextWave()
     {
         _waves++;
-        _nextWaveAt = Time.timeAsDouble + SettingConst.GenerateEnemyTime + 3d * _waves;
-        int count;
-        if (!_atWaveLimit)
-        {
-            float t = Mathf.Pow(_waves, _game.GenerateParam);
-            count = (int)(3 * t);
-            if (count >= _game.MaxEnemyGenerateCount)
-            {
-                count = Mathf.Clamp(count, 3, _game.MaxEnemyGenerateCount);
-                _atWaveLimit = true;
-            }
-        }
-        else
-        {
-            count = _game.MaxEnemyGenerateCount;
-        }
+        if (_waves == 2) _gamePanel.ClearOpeningCarrier();
+        var count = GetWaveCount(_waves, _game.GenerateParam, _game.MaxEnemyGenerateCount);
+        if (_firstCappedWave == 0 && count == _game.MaxEnemyGenerateCount) _firstCappedWave = _waves;
+        var intervalWave = _firstCappedWave == 0 ? _waves : _firstCappedWave;
+        var waveDuration = SettingConst.GenerateEnemyTime + 3f * intervalWave;
+        var standard = _game.UsesStandardSettings;
+        if (standard) waveDuration -= Mathf.Max(0f, 7f - 2f * _waves);
+        _nextWaveAt = Time.timeAsDouble + waveDuration;
+        _opening = standard ? Mathf.Clamp01((13 - _waves) / 9f) : 0f;
+        var combatProgress = standard ? Mathf.InverseLerp(8f, 17f, _waves) : 1f;
+        _enemyHullMultiplier = Mathf.Lerp(.6f, 1f, combatProgress);
+        if (_head) _head.CarriageBlastDamageScale = Mathf.Lerp(.4f, 1f, combatProgress);
+        _nextSpawnAt = 0d;
         QueueWave(count);
+        var actualCount = _pendingEnemies.Count;
+        _spawnSpacing = _waves == 1 || _opening <= 0f || actualCount < 2
+            ? SpawnInterval
+            : Mathf.Lerp(SpawnInterval, Mathf.Clamp(.4f * waveDuration / (actualCount - 1),
+                SpawnInterval, MaxOpeningSpawnInterval), _opening);
+    }
+
+    private static int GetWaveCount(int wave, float exponent, int cap) =>
+        (int)Mathf.Min(cap, 3f * Mathf.Pow(wave, exponent));
+
+    private static float GetEnemyHealthScale(int wave, int length, float growth)
+    {
+        var bonusPerCar = growth * (1f + .5f * Mathf.Clamp01((wave - 1) / 20f));
+        return 1f + (length - 1) * bonusPerCar;
     }
 
     private void QueueWave(int count)
@@ -166,6 +190,12 @@ public sealed class ArenaController : Controller
         _pendingEnemies.Clear();
         var equipmentRemaining = (count * EquipmentDropPercent + 50) / 100;
         var foodRemaining = (count * FoodDropPercent + 50) / 100;
+        var emptySlots = count - equipmentRemaining - foodRemaining;
+        // Keep half through wave four, then restore one twelfth per wave. Round exact halves up.
+        var emptySlotsToKeep = _waves > 1 && _opening > 0f
+            ? (emptySlots * Mathf.Clamp(_waves + 2, 6, 12) + 6) / 12
+            : emptySlots;
+        var emptySlotAccumulator = emptySlots / 2;
         for (int i = 0; i < count; i++)
         {
             var type = Random.Range(0, EnemyPrefabs.Length);
@@ -182,12 +212,41 @@ public sealed class ArenaController : Controller
                 drop = EnemyDrop.Food;
                 foodRemaining--;
             }
+            else if (emptySlotsToKeep < emptySlots)
+            {
+                // Evenly thin the empty slots after the original rolls. Every reward keeps its carrier and queue order.
+                emptySlotAccumulator += emptySlotsToKeep;
+                if (emptySlotAccumulator < emptySlots) continue;
+                emptySlotAccumulator -= emptySlots;
+            }
             _pendingEnemies.Enqueue(new EnemyInfo
             {
                 Drop = drop,
                 Type = type
             });
         }
+        if (_waves == 1) EnsureOpeningEquipment();
+    }
+
+    private void EnsureOpeningEquipment()
+    {
+        var wave = _pendingEnemies.ToArray();
+        var carrier = Array.FindIndex(wave, enemy => enemy.Drop == EnemyDrop.Equipment);
+        if (carrier < 0 || wave[carrier].Type != ShieldType) return;
+
+        var gunner = Array.FindIndex(wave, enemy => enemy.Type != ShieldType && enemy.Drop == EnemyDrop.None);
+        if (gunner >= 0)
+        {
+            wave[carrier].Drop = EnemyDrop.None;
+            wave[gunner].Drop = EnemyDrop.Equipment;
+        }
+        else
+        {
+            wave[carrier].Type = MachineGunType;
+        }
+
+        _pendingEnemies.Clear();
+        foreach (var enemy in wave) _pendingEnemies.Enqueue(enemy);
     }
 
     private IEnumerator SpawnPendingEnemies()
@@ -195,7 +254,17 @@ public sealed class ArenaController : Controller
         var prefabs = new GameObject[EnemyPrefabs.Length];
         while (_gamePanel && _head)
         {
-            if (Time.timeScale == 0f || _game.IsEnemyFull || !_pendingEnemies.TryPeek(out var info))
+            if (Time.timeAsDouble < _nextSpawnAt)
+            {
+                yield return null;
+                continue;
+            }
+            if (!_pendingEnemies.TryPeek(out var info))
+            {
+                yield return _opening > 0f ? null : _spawnInterval;
+                continue;
+            }
+            if (Time.timeScale == 0f || _game.IsEnemyFull)
             {
                 yield return _spawnInterval;
                 continue;
@@ -221,9 +290,17 @@ public sealed class ArenaController : Controller
             else if (TryFindSpawnPosition(out var position))
             {
                 _pendingEnemies.Dequeue();
-                var healthScale = 1f + _game.HpAddParam * _head.Segments.Count * (_atWaveLimit ? 2f : 1f);
+                var healthScale = _enemyHullMultiplier * GetEnemyHealthScale(_waves, _head.Segments.Count, _game.HpAddParam);
                 var enemy = Module.LoadView<EnemyBase>(prefab, null, healthScale, _head.transform, info.Drop, position, _playArea);
-                if (enemy) _game.AddEnemyCount();
+                if (enemy)
+                {
+                    _nextSpawnAt = _spawnSpacing > SpawnInterval ? Time.timeAsDouble + _spawnSpacing : 0d;
+                    if (_opening > 0f && enemy is Enemy_ShotGun shotgun) shotgun.SetOpeningPattern(_opening);
+                    else if (_opening > 0f && enemy.weapon) enemy.weapon.ProjectileDamageScale = 1f + .2f * _opening;
+                    _game.AddEnemyCount();
+                    if (_waves == 1 && info.Drop == EnemyDrop.Equipment)
+                        _gamePanel.ShowOpeningCarrier(enemy, info.Type);
+                }
             }
 
             yield return _spawnInterval;

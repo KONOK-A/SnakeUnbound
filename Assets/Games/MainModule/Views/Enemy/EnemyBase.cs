@@ -119,7 +119,11 @@ public abstract class EnemyBase : View
         // Keep the range authored in the prefab and let the AI own target selection.
         AttackRange = overlapCheck is OverlapCircle2D circle ? circle.Radius : 0f;
         overlapCheck.enabled = false;
-        if (weapon) weapon.SetCanAttack(false).Init();
+        if (weapon)
+        {
+            weapon.ProjectileDamageScale = 1f;
+            weapon.SetCanAttack(false).Init();
+        }
         var phase = unchecked((uint)GetInstanceID());
         _strafeSide = (phase & 2) == 0 ? -1 : 1;
         _nextDecisionAt = Time.timeAsDouble + DecisionInterval * (phase % 11) / 11d;

@@ -9,7 +9,7 @@ public class EnemyShieldAttack : FSMState
     private const float Damage = 35f;
     private Enemy_Shield _enemy;
     private float _timer;
-    private readonly ExplosionDamage<SnakeBase> _blast = new(static (segment, damage) => segment.OnDamage(damage));
+    private readonly ExplosionDamage<SnakeBase> _blast = new(static (segment, damage) => segment.TakeEnemyBlast(damage));
 
     public override void OnEnter()
     {

@@ -33,6 +33,7 @@ public class EnemyBullet : Bullet
 
     protected override void OnCollisionEnter2D(Collision2D other)
     {
+        if (!IsFlying) return;
         if (other.collider.transform.CompareTag("Player"))
         {
             if(other.collider.transform.TryGetComponent<SnakeBase>(out var snake))

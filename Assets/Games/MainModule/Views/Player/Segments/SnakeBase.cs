@@ -109,6 +109,11 @@ public abstract class SnakeBase : View
         }
     }
 
+    internal void TakeEnemyBlast(float damage)
+    {
+        OnDamage(HeadSegment ? damage * HeadSegment.CarriageBlastDamageScale : damage);
+    }
+
     public virtual void OnDamage(float damage)
     {
         if (_detached || Hp <= 0f) return;
