@@ -2074,9 +2074,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0d0b652f32a2cc243917e4028fa0f046, type: 3}
+  m_Script: {fileID: 11500000, guid: 6a09c85adf4e4d5ab63f57198b9b20a5, type: 3}
   m_Name:
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Dropdown
+  m_EditorClassIdentifier: Project.Game.MainModule::DisplayChoiceDropdown
 --- !u!224 &8999798911100756565 stripped
 RectTransform:
   m_CorrespondingSourceObject: {fileID: 7045842008935454392, guid: 396525b85fc29eb44b764f3ed0ad27b2, type: 3}
@@ -2195,9 +2195,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0d0b652f32a2cc243917e4028fa0f046, type: 3}
+  m_Script: {fileID: 11500000, guid: 6a09c85adf4e4d5ab63f57198b9b20a5, type: 3}
   m_Name:
-  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Dropdown
+  m_EditorClassIdentifier: Project.Game.MainModule::DisplayChoiceDropdown
 --- !u!224 &4860771559206435290 stripped
 RectTransform:
   m_CorrespondingSourceObject: {fileID: 7045842008935454392, guid: 396525b85fc29eb44b764f3ed0ad27b2, type: 3}

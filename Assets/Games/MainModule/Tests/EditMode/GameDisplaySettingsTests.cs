@@ -17,6 +17,7 @@ public class GameDisplaySettingsTests
         var size = (Dropdown)serialized.FindProperty("windowSize").objectReferenceValue;
         Assert.IsNotNull(mode);
         Assert.IsNotNull(size);
+        Assert.IsInstanceOf<DisplayChoiceDropdown>(size);
         Assert.AreNotSame(mode, size);
         Assert.AreEqual(2, mode.options.Count);
         Assert.AreEqual("窗口", mode.options[0].text);
@@ -48,10 +49,11 @@ public class GameDisplaySettingsTests
     public void FullscreenKeepsWindowSizeAcrossControllerReloadAndFallsBackForInvalidPreferences()
     {
         const string modeKey = "MainModule.Display.Fullscreen";
+        const string maximizedKey = "MainModule.Display.WindowMaximized";
         const string widthKey = "MainModule.Display.WindowWidth";
         const string heightKey = "MainModule.Display.WindowHeight";
         var saved = new Dictionary<string, int?>();
-        foreach (var key in new[] { modeKey, widthKey, heightKey })
+        foreach (var key in new[] { modeKey, maximizedKey, widthKey, heightKey })
         {
             saved[key] = PlayerPrefs.HasKey(key) ? PlayerPrefs.GetInt(key) : null;
             PlayerPrefs.DeleteKey(key);

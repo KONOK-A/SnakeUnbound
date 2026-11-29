@@ -11,13 +11,14 @@ public class SettingPanel : Panel
     private Slider sliderMusic;
     [SerializeField] private GameObject displayControls;
     [SerializeField] private Dropdown displayMode;
-    [SerializeField] private Dropdown windowSize;
+    [SerializeField] private DisplayChoiceDropdown windowSize;
     [SerializeField] private Text windowSizeLabel;
     [SerializeField] private GameObject windowSizeArrow;
 
     private AudioController AudioController => Module.LoadController<AudioController>();
     private DisplayController _display;
     private readonly List<Vector2Int> _windowSizes = new();
+    private bool _choosingWindowSize;
 
     protected override void Awake()
     {
@@ -54,13 +55,23 @@ public class SettingPanel : Panel
 
     private void OnWindowSizeChanged(int value)
     {
-        if (_display != null && value >= 0 && value < _windowSizes.Count)
+        if (_display == null || value < 0 || value >= _windowSizes.Count) return;
+
+        _choosingWindowSize = true;
+        try
+        {
             _display.SetWindowSize(_windowSizes[value]);
+        }
+        finally
+        {
+            _choosingWindowSize = false;
+        }
     }
 
     private void RefreshDisplayControls()
     {
         var fullscreen = _display.IsFullscreen;
+        var wasOpen = windowSize.CloseOpenList();
         displayMode.SetValueWithoutNotify(fullscreen ? 1 : 0);
         windowSizeLabel.text = fullscreen ? "全屏分辨率" : "窗口尺寸";
         windowSize.interactable = !fullscreen;
@@ -80,6 +91,7 @@ public class SettingPanel : Panel
         }
 
         windowSize.RefreshShownValue();
+        if (wasOpen && !fullscreen && !_choosingWindowSize) windowSize.ShowUpdatedList();
     }
 
     private static string FormatSize(Vector2Int size) => $"{size.x} × {size.y}";
