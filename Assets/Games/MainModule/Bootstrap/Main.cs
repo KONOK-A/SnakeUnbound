@@ -12,7 +12,7 @@ public class Main : MonoBehaviour
     private IEnumerator Start()
     {
         var overlay = LoadingPanel.Current ? LoadingPanel.Current : Instantiate(loadingPanel);
-        overlay.KeepStartupBackground(startupBackground);
+        overlay.BeginStartup(startupBackground);
         yield return ReadyMainModuleRes(overlay);
 
         // Prepare the settings input glyphs before the interactive menu and its transitions.

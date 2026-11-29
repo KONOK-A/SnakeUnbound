@@ -19,6 +19,7 @@ public sealed class LoadingPanel : MonoBehaviour
     [SerializeField] private RawImage sceneFade;
     [SerializeField] private Shader fadeShader;
     [SerializeField] private RawImage tracks;
+    [SerializeField] private StartupIntro startupIntro;
     [SerializeField] private GameObject errorPrompt;
     [SerializeField] private Text errorText;
     [SerializeField] private Button retryButton;
@@ -66,14 +67,22 @@ public sealed class LoadingPanel : MonoBehaviour
         if (_trackMaterial) Destroy(_trackMaterial);
     }
 
-    internal void KeepStartupBackground(Canvas background)
+    internal void BeginStartup(Canvas background)
     {
         ReleaseStartupBackground();
-        if (!background) return;
-        _startupBackground = background;
-        // Keep the illustration below the new menu during the handoff.
-        _startupBackground.sortingOrder = -1000;
-        DontDestroyOnLoad(_startupBackground.gameObject);
+        if (background)
+        {
+            _startupBackground = background;
+            // Keep the illustration below the new menu during the handoff.
+            _startupBackground.sortingOrder = -1000;
+            DontDestroyOnLoad(_startupBackground.gameObject);
+        }
+        if (startupIntro) startupIntro.Play();
+    }
+
+    internal IEnumerator WaitForStartupIntro()
+    {
+        while (startupIntro && startupIntro.isActiveAndEnabled) yield return null;
     }
 
     internal void BeginSceneWait(bool showArtwork)
@@ -114,6 +123,7 @@ public sealed class LoadingPanel : MonoBehaviour
 
     internal void Hide()
     {
+        if (startupIntro) startupIntro.Stop();
         _waiting = false;
         SetOpacity(0f);
         SetArtwork(0f);
@@ -123,6 +133,7 @@ public sealed class LoadingPanel : MonoBehaviour
 
     internal IEnumerator WaitForRetry(string message)
     {
+        if (startupIntro) startupIntro.Stop();
         _waiting = false;
         _retryRequested = false;
         tracks.enabled = false;

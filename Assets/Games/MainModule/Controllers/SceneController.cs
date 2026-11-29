@@ -31,7 +31,7 @@ public class SceneController : Controller
         var previousHandle = currentScene.GetHashCode();
         var enteringArena = sceneName == "Game";
         var returningToMenu = sceneName == "Start" && (previousScene is "Game" or "Setting");
-        // Startup already shows the menu illustration. A new run cuts directly to the arena.
+        // Startup uses the studio intro. A new run cuts directly to the arena.
         var useSweep = previousScene != "Main" && (!enteringArena || previousScene == "Game");
         try
         {
@@ -85,6 +85,7 @@ public class SceneController : Controller
             yield return null;
             if (returningToMenu) yield return _arenaResources.Release(Module.ProjectName);
             if (overlay && useSweep) yield return overlay.Reveal();
+            else if (overlay && previousScene == "Main") yield return overlay.WaitForStartupIntro();
         }
         finally
         {

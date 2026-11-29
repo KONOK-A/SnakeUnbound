@@ -32,9 +32,9 @@ public class GameRunFlowPlayModeTests
             var loading = Find<LoadingPanel>();
             if (loading)
             {
-                var fade = loading.GetComponentInChildren<RawImage>();
+                var fade = loading.transform.Find("Scene Fade").GetComponent<RawImage>();
                 var opacity = fade.material.HasProperty("_Opacity") ? fade.material.GetFloat("_Opacity") : fade.color.a;
-                Assert.That(opacity, Is.Zero, "Startup must leave the original background visible.");
+                Assert.That(opacity, Is.Zero, "The sand sweep is reserved for scene transitions.");
             }
             return Find<StartPanel>() && !loading;
         }, "main menu");
