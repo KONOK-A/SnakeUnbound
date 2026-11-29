@@ -13,6 +13,7 @@ public class MainModule : Module
     // 当模块启动时触发
     public override void OnStart()
     {
+        LoadController<DisplayController>();
         //触发音频初始化
         LoadController<AudioController>();
         Application.targetFrameRate = 120;

@@ -1,5 +1,5 @@
+using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Serialization;
 using UnityEngine.UI;
 using XFGameFramework;
 
@@ -9,8 +9,22 @@ public class SettingPanel : Panel
     private Slider sliderSound;
     [SerializeField]
     private Slider sliderMusic;
+    [SerializeField] private GameObject displayControls;
+    [SerializeField] private Dropdown displayMode;
+    [SerializeField] private Dropdown windowSize;
+    [SerializeField] private Text windowSizeLabel;
+    [SerializeField] private GameObject windowSizeArrow;
 
     private AudioController AudioController => Module.LoadController<AudioController>();
+    private DisplayController _display;
+    private readonly List<Vector2Int> _windowSizes = new();
+
+    protected override void Awake()
+    {
+        base.Awake();
+        displayMode.onValueChanged.AddListener(OnDisplayModeChanged);
+        windowSize.onValueChanged.AddListener(OnWindowSizeChanged);
+    }
 
     public override void OnLoaded(params object[] param)
     {
@@ -19,7 +33,56 @@ public class SettingPanel : Panel
         // 初始化只反映有效音量，不触发回调改写既有静音偏好。
         sliderSound.SetValueWithoutNotify(AudioPlayer.GetAuidoController(global::AudioController.SoundName).Mute ? 0 : audio.SoundVolume);
         sliderMusic.SetValueWithoutNotify(AudioPlayer.GetAuidoController(global::AudioController.MusicName).Mute ? 0 : audio.MusicVolume);
+
+        displayControls.SetActive(DisplayController.IsSupported);
+        if (!DisplayController.IsSupported) return;
+
+        if (_display != null) _display.Changed -= RefreshDisplayControls;
+        _display = Module.LoadController<DisplayController>();
+        _display.Changed += RefreshDisplayControls;
+        RefreshDisplayControls();
     }
+
+    protected override void OnDisable()
+    {
+        if (_display != null) _display.Changed -= RefreshDisplayControls;
+        _display = null;
+        base.OnDisable();
+    }
+
+    private void OnDisplayModeChanged(int value) => _display?.SetFullscreen(value == 1);
+
+    private void OnWindowSizeChanged(int value)
+    {
+        if (_display != null && value >= 0 && value < _windowSizes.Count)
+            _display.SetWindowSize(_windowSizes[value]);
+    }
+
+    private void RefreshDisplayControls()
+    {
+        var fullscreen = _display.IsFullscreen;
+        displayMode.SetValueWithoutNotify(fullscreen ? 1 : 0);
+        windowSizeLabel.text = fullscreen ? "全屏分辨率" : "窗口尺寸";
+        windowSize.interactable = !fullscreen;
+        windowSizeArrow.SetActive(!fullscreen);
+        windowSize.ClearOptions();
+        _windowSizes.Clear();
+
+        if (fullscreen)
+        {
+            windowSize.options.Add(new Dropdown.OptionData(FormatSize(_display.DesktopSize)));
+        }
+        else
+        {
+            _display.GetWindowSizes(_windowSizes);
+            foreach (var size in _windowSizes) windowSize.options.Add(new Dropdown.OptionData(FormatSize(size)));
+            windowSize.SetValueWithoutNotify(_windowSizes.IndexOf(_display.WindowSize));
+        }
+
+        windowSize.RefreshShownValue();
+    }
+
+    private static string FormatSize(Vector2Int size) => $"{size.x} × {size.y}";
 
     public void OnSliderSoundValueChange(float v)
     {
