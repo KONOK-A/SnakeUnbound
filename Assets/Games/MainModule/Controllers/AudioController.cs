@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Audio;
 using XFABManager;
 using XFGameFramework;
 using NativeController = XFGameFramework.AudioController;
@@ -9,6 +10,7 @@ public class AudioController : Controller
 {
     public const string MusicName = "Music";
     public const string SoundName = "Sound";
+    private const string MixerAssetName = "MainModuleAudio";
     private const string MigrationKey = "MainModule.Audio.XFPreferencesMigrated.v1";
     private const int VoiceCount = 48;
     private const double Cooldown = .080;
@@ -49,18 +51,22 @@ public class AudioController : Controller
         RequireAvailable(MusicName);
         RequireAvailable(SoundName);
         for (var i = 0; i < VoiceCount; i++) RequireAvailable($"MainModule.Combat.{i:00}");
+        var mixer = AssetBundleManager.LoadAsset<AudioMixer>(Module.ProjectName, MixerAssetName);
+        if (!mixer) throw new InvalidOperationException($"Missing audio mixer: {MixerAssetName}");
+        var musicGroup = RequireMixerGroup(mixer, MusicName);
+        var soundGroup = RequireMixerGroup(mixer, SoundName);
         MigratePreferences();
         try
         {
-            _music = Register(MusicName, true);
-            _sound = Register(SoundName, false);
+            _music = Register(MusicName, true, musicGroup);
+            _sound = Register(SoundName, false, soundGroup);
             _music.AudioSource.priority = 24;
             _sound.AudioSource.priority = 32;
             for (var i = 0; i < VoiceCount; i++)
             {
                 var group = i < 16 ? SoundGroup.Explosion : i < 32 ? SoundGroup.PlayerWeapon :
                     i < 44 ? SoundGroup.EnemyWeapon : SoundGroup.Feedback;
-                _voices[i] = new Voice { Controller = Register($"MainModule.Combat.{i:00}", false), Group = group };
+                _voices[i] = new Voice { Controller = Register($"MainModule.Combat.{i:00}", false, soundGroup), Group = group };
                 _voices[i].Controller.AudioSource.priority = SourcePriority(group, SoundPriority.Normal);
             }
             _sound.onVolumeValueChange += OnSoundVolumeChanged;
@@ -178,12 +184,21 @@ public class AudioController : Controller
             throw new InvalidOperationException("The game cannot take ownership of an existing XF audio controller: " + name);
     }
 
-    private NativeController Register(string name, bool loop)
+    private static AudioMixerGroup RequireMixerGroup(AudioMixer mixer, string name)
+    {
+        foreach (var group in mixer.FindMatchingGroups(name))
+            if (group.name == name) return group;
+
+        throw new InvalidOperationException($"Missing audio mixer group: {mixer.name}/{name}");
+    }
+
+    private NativeController Register(string name, bool loop, AudioMixerGroup mixerGroup)
     {
         AudioPlayer.RegisterAudioController(name, loop, 1f);
         var controller = AudioPlayer.GetAuidoController(name);
         if (controller == null) throw new InvalidOperationException("XF audio registration requires a running game: " + name);
         _owned.Add(controller);
+        controller.AudioSource.outputAudioMixerGroup = mixerGroup;
         controller.AudioSource.playOnAwake = false;
         AudioPlayer.Stop(name, StopType.All);
         return controller;

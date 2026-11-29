@@ -222,14 +222,23 @@ public class GameAudioControllerTests
     public void RegistersBoundedNativeControllersAndReleasesThemIdempotently()
     {
         StartController();
-        Assert.IsTrue(XFAudio.GetAuidoController("Music").AudioSource.loop);
-        Assert.IsFalse(XFAudio.GetAuidoController("Sound").AudioSource.loop);
+        var music = XFAudio.GetAuidoController("Music").AudioSource;
+        var sound = XFAudio.GetAuidoController("Sound").AudioSource;
+        Assert.IsTrue(music.loop);
+        Assert.IsFalse(sound.loop);
+        Assert.AreEqual(1f, music.volume);
+        Assert.AreEqual(1f, sound.volume);
+        Assert.IsNotNull(music.outputAudioMixerGroup);
+        Assert.IsNotNull(sound.outputAudioMixerGroup);
+        Assert.AreEqual("Music", music.outputAudioMixerGroup.name);
+        Assert.AreEqual("Sound", sound.outputAudioMixerGroup.name);
         foreach (var source in Voices())
         {
             Assert.IsNotNull(source);
             Assert.IsFalse(source.loop);
             Assert.AreEqual(0, source.spatialBlend);
             Assert.AreEqual(1, source.volume);
+            Assert.AreSame(sound.outputAudioMixerGroup, source.outputAudioMixerGroup);
         }
         controller.OnExit();
         controller.OnExit();
